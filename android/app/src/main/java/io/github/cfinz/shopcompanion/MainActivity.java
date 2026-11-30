@@ -7,6 +7,10 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -14,6 +18,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.FileProvider;
+
+import java.io.File;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.webkit.WebViewAssetLoader;
 
@@ -21,6 +32,66 @@ import androidx.webkit.WebViewAssetLoader;
 public class MainActivity extends AppCompatActivity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
+    private boolean isTv;
+
+    // "Add photo" and "Choose backup file": the page's <input type=file> lands here
+    private ValueCallback<Uri[]> pendingChooser;
+    private File pendingCapture;
+    private final ActivityResultLauncher<Intent> chooser = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Uri[] uris = null;
+                Intent data = result.getData();
+                if (result.getResultCode() == RESULT_OK) {
+                    if (data != null && data.getClipData() != null) {
+                        int n = data.getClipData().getItemCount();
+                        uris = new Uri[n];
+                        for (int i = 0; i < n; i++) uris[i] = data.getClipData().getItemAt(i).getUri();
+                    } else if (data != null && data.getData() != null) {
+                        uris = new Uri[]{data.getData()};
+                    } else if (pendingCapture != null && pendingCapture.length() > 0) {
+                        uris = new Uri[]{FileProvider.getUriForFile(this, getPackageName() + ".files", pendingCapture)};
+                    }
+                }
+                if (pendingChooser != null) pendingChooser.onReceiveValue(uris);
+                pendingChooser = null;
+            });
+
+    // "Save backup file": the user picks where the file goes
+    private String pendingSave;
+    private final ActivityResultLauncher<String> saver = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/json"), uri -> {
+                boolean ok = false;
+                if (uri != null && pendingSave != null) {
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out != null) { out.write(pendingSave.getBytes(StandardCharsets.UTF_8)); ok = true; }
+                    } catch (Exception ignored) { }
+                }
+                pendingSave = null;
+                web.evaluateJavascript("window.__shopSaved&&window.__shopSaved(" + ok + ")", null);
+            });
+
+    /** Small bridge the web app uses for things a WebView can't do on its own. */
+    public class Bridge {
+        @JavascriptInterface
+        public void keepScreenOn(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        @JavascriptInterface
+        public void saveFile(final String name, final String mime, final String text) {
+            runOnUiThread(() -> {
+                pendingSave = text;
+                try { saver.launch(name); }
+                catch (ActivityNotFoundException e) {
+                    pendingSave = null;
+                    web.evaluateJavascript("window.__shopSaved&&window.__shopSaved(false)", null);
+                }
+            });
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -38,11 +109,13 @@ public class MainActivity extends AppCompatActivity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);          // saved pages, notes and the job list
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        s.setAllowContentAccess(true);         // photos and backup files picked by the user come in as content:// URIs
         s.setSupportMultipleWindows(false);    // target=_blank links come through shouldOverrideUrlLoading
 
         UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
         boolean tv = ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+        isTv = tv;
+        web.addJavascriptInterface(new Bridge(), "ShopApp");
         s.setUserAgentString(s.getUserAgentString() + " 944ShopApp" + (tv ? " 944ShopTV" : ""));
 
         web.setWebViewClient(new WebViewClient() {
@@ -58,6 +131,37 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));   // live site and other links open in the browser
                 } catch (ActivityNotFoundException ignored) { }
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (pendingChooser != null) pendingChooser.onReceiveValue(null);
+                pendingChooser = callback;
+                boolean image = false;
+                for (String t : params.getAcceptTypes()) if (t != null && t.startsWith("image")) image = true;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType(image ? "image/*" : "*/*");
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                Intent intent = Intent.createChooser(pick, image ? "Add photo" : "Choose file");
+                pendingCapture = null;
+                if (image && !isTv) {
+                    try {
+                        File dir = new File(getCacheDir(), "captures");
+                        if (!dir.exists()) dir.mkdirs();
+                        pendingCapture = new File(dir, "photo-" + System.currentTimeMillis() + ".jpg");
+                        Uri out = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", pendingCapture);
+                        Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                        cam.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, out);
+                        cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        if (cam.resolveActivity(getPackageManager()) != null) intent.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
+                    } catch (Exception ignored) { pendingCapture = null; }
+                }
+                try { chooser.launch(intent); }
+                catch (ActivityNotFoundException e) { pendingChooser = null; callback.onReceiveValue(null); }
                 return true;
             }
         });

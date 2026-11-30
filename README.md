@@ -23,6 +23,13 @@ garage, even with no signal.
 - **Saved pages, recently read, and personal notes** on any page.
 - **Project checklist** for a restoration, with common 944 jobs linked to their procedures.
 - **My car filter**: dims or hides pages for other models (Turbo, 16V, pre-1985.5).
+- **Garage tab**: a torque spec finder (every torque value in the manual, linked to its page), a parts
+  and shopping list with running totals, a service log with mileage and date reminders based on
+  Clark's maintenance schedule, and backup/restore to a file.
+- **Your own photos** on any page or project job (kept on the device, included in backups).
+- **Step checkboxes** beside each numbered step of a procedure.
+- **Garage mode** (sun button at the top): bigger text, and the screen stays on.
+- **Name your build** under the title.
 - Tap any photo or diagram to open it full screen: pinch or double-tap to zoom, drag to move. On TV,
   the remote arrows move the photo, OK zooms in, and Back closes it.
 

@@ -87,13 +87,14 @@ function itemFor(key){
 }
 
 /* ---------- State ---------- */
-const KEYS=["favs","recent","notes","tasks","car"];
-const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},ui:{tab:"manual",cat:"engine"}};
+const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint"];
+const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
 const S=JSON.parse(JSON.stringify(DEF));
 function lsGet(k){try{const v=localStorage.getItem("cg944:"+k);return v?JSON.parse(v):null}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem("cg944:"+k,JSON.stringify(v))}catch(e){}}
 [...KEYS,"ui"].forEach(k=>{const v=lsGet(k); if(v!=null) S[k]=v;});
 if(!S.car||typeof S.car!=="object") S.car=JSON.parse(JSON.stringify(DEF.car));
+["parts","log"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
 
 /* ---------- Optional account sync (only inside a Claude artifact) ---------- */
 let db=null, uid=null, sync="local";
@@ -146,6 +147,10 @@ const ICON={
  plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
  back:'<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
  note:'<svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>',
+ cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+ down:'<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+ up:'<svg viewBox="0 0 24 24"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>',
+ cart:'<svg viewBox="0 0 24 24"><path d="M3 4h2l2 11h11l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>',
  link:'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>'
 };
 const MODEL_NAME={"8v":"944 · 8V","16v":"944 S · 16V","turbo":"944 Turbo"};
@@ -239,7 +244,9 @@ function viewProject(){
   const open=T.filter(t=>!t.done), closed=T.filter(t=>t.done);
   const taskRow=t=>{const it=t.k&&itemFor(t.k);return '<li class="task'+(t.done?' done':'')+'">'+
     '<button class="check" type="button" role="checkbox" aria-checked="'+!!t.done+'" data-toggle="'+esc(t.id)+'" aria-label="Mark done"><span></span></button>'+
-    '<div class="body"><span class="t">'+esc(t.text)+'</span>'+(it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+(t.done&&t.doneAt?'<span style="font-size:12px;color:var(--muted)">Done '+esc(new Date(t.doneAt).toLocaleDateString())+'</span>':'')+'</div>'+
+    '<div class="body"><span class="t">'+esc(t.text)+'</span>'+(it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+(t.done&&t.doneAt?'<span style="font-size:12px;color:var(--muted)">Done '+esc(new Date(t.doneAt).toLocaleDateString())+'</span>':'')+
+    ((phCounts.get("t:"+t.id)||openTaskPh.has(t.id))?stripHTML("t:"+t.id):'')+'</div>'+
+    '<button class="iconbtn'+(phCounts.get("t:"+t.id)?' on':'')+'" type="button" data-tph="'+esc(t.id)+'" aria-label="Photos for this job">'+ICON.cam+'</button>'+
     '<button class="iconbtn" type="button" data-del="'+esc(t.id)+'" aria-label="Delete job">'+ICON.x+'</button></li>'};
   const starterLeft=STARTER.filter(([txt])=>!T.some(t=>t.text===txt));
   const years=[];for(let y=1982;y<=1991;y++)years.push(y);
@@ -318,18 +325,337 @@ function viewReader(key,anchor){
       '<button class="btn small'+(isFav(key)?' on':'')+'" type="button" data-fav="'+esc(key)+'" aria-pressed="'+isFav(key)+'">'+ICON.star+(isFav(key)?'Saved':'Save')+'</button>'+
       '<button class="btn small" type="button" id="toProject"'+(inTasks?' disabled':'')+'>'+ICON.plus+(inTasks?'In project':'Add to project')+'</button>'+
       '<button class="btn small" type="button" id="toNotes">'+ICON.note+'My notes'+((S.notes[key]||"").trim()?' •':'')+'</button>'+
+      '<button class="btn small" type="button" id="toParts">'+ICON.cart+'Add part'+(S.parts.some(p=>p.k===key)?' ('+S.parts.filter(p=>p.k===key).length+')':'')+'</button>'+
     '</div>'+
     '<article class="doc" id="doc">'+pg.html+'</article>'+
     '<div class="notes" id="notesBox"><label class="lbl" for="noteText">My notes <span class="saved" id="noteSaved"></span></label>'+
-    '<textarea id="noteText" placeholder="Torque specs, part numbers, what you found on your car…"></textarea></div>'+
+    '<textarea id="noteText" placeholder="Torque specs, part numbers, what you found on your car…"></textarea>'+stripHTML("p:"+key,"My photos")+'</div>'+
     '<p class="src">From <a href="'+esc(LIVE+key)+'" target="_blank" rel="noopener">clarks-garage.com/'+esc(key)+'</a>. © Clark Fletcher / Clark\'s Garage, used with permission.'+(last?' You last opened this '+esc(ago(last.at))+'.':'')+'</p>'+
   '</section>';
 }
 
+/* ---------- Your own photos (kept on this device in IndexedDB) ---------- */
+let phDB=null; const phCounts=new Map(); let phURLs=[];
+function idb(){
+  if(phDB) return phDB;
+  phDB=new Promise((res,rej)=>{ try{ const r=indexedDB.open("cg944-photos",1);
+    r.onupgradeneeded=()=>{ const st=r.result.createObjectStore("photos",{keyPath:"id"}); st.createIndex("owner","owner"); };
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } });
+  return phDB;
+}
+function idbReq(mode,fn){ return idb().then(d=>new Promise((res,rej)=>{ const t=d.transaction("photos",mode); const r=fn(t.objectStore("photos")); let out; if(r) r.onsuccess=()=>{out=r.result}; t.oncomplete=()=>res(out); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); })); }
+const phList=owner=>idbReq("readonly",st=>st.index("owner").getAll(owner)).then(a=>(a||[]).sort((x,y)=>x.at-y.at));
+const phAll=()=>idbReq("readonly",st=>st.getAll()).then(a=>a||[]);
+const phPut=rec=>idbReq("readwrite",st=>st.put(rec)).then(()=>{ phCounts.set(rec.owner,(phCounts.get(rec.owner)||0)+1); });
+const phDel=rec=>idbReq("readwrite",st=>st.delete(rec.id)).then(()=>{ phCounts.set(rec.owner,Math.max(0,(phCounts.get(rec.owner)||1)-1)); });
+function phLoadCounts(){
+  return idb().then(d=>new Promise(res=>{ phCounts.clear(); const t=d.transaction("photos"); const c=t.objectStore("photos").index("owner").openKeyCursor();
+    c.onsuccess=()=>{ const cur=c.result; if(cur){ phCounts.set(cur.key,(phCounts.get(cur.key)||0)+1); cur.continue(); } };
+    t.oncomplete=()=>res(); t.onerror=()=>res(); })).catch(()=>{});
+}
+function shrinkPhoto(file){ // longest side 1600 px, JPEG: a phone photo drops from ~4 MB to ~300 KB
+  return new Promise((res,rej)=>{ const url=URL.createObjectURL(file); const im=new Image();
+    im.onload=()=>{ const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)); const c=document.createElement("canvas");
+      c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s); c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(url); c.toBlob(b=>b?res(b):rej(new Error("encode")),"image/jpeg",0.82); };
+    im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("decode")); }; im.src=url; });
+}
+function stripHTML(owner,title){
+  return '<div class="pstrip" data-owner="'+esc(owner)+'">'+(title?'<div class="lbl">'+esc(title)+'</div>':'')+
+    '<div class="thumbs"></div>'+
+    (IS_TV?'':'<label class="btn small addph">'+ICON.cam+'Add photo<input type="file" accept="image/*" multiple hidden data-addph="'+esc(owner)+'"></label>')+
+  '</div>';
+}
+function fillStrips(){
+  phURLs.forEach(u=>URL.revokeObjectURL(u)); phURLs=[];
+  document.querySelectorAll(".pstrip").forEach(el=>{
+    const owner=el.dataset.owner, box=el.querySelector(".thumbs");
+    phList(owner).then(list=>{
+      box.innerHTML=""; el.classList.toggle("has",list.length>0);
+      list.forEach(rec=>{ const u=URL.createObjectURL(rec.blob); phURLs.push(u);
+        const f=document.createElement("figure");
+        const b=document.createElement("button"); b.type="button"; b.className="th"; b.setAttribute("aria-label","Open your photo");
+        const im=document.createElement("img"); im.src=u; im.alt=""; b.appendChild(im); b.onclick=()=>zoom(u,"Your photo");
+        const x=document.createElement("button"); x.type="button"; x.className="thx"; x.setAttribute("aria-label","Delete photo"); x.innerHTML=ICON.x;
+        x.onclick=()=>{ phDel(rec).then(()=>{ fillStrips(); toast("Photo deleted",()=>{ phPut(rec).then(fillStrips); }); }); };
+        f.appendChild(b); f.appendChild(x); box.appendChild(f); });
+    }).catch(()=>{ box.innerHTML='<p class="fine">Photos can\'t be stored in this browser.</p>'; });
+  });
+}
+async function addPhotos(owner,files){
+  let n=0;
+  for(const file of files){ try{ const blob=await shrinkPhoto(file); await phPut({id:uidMake(),owner,at:Date.now(),blob}); n++; }catch(e){} }
+  fillStrips(); toast(n?(n===1?"Photo added":n+" photos added"):"That photo couldn't be read");
+}
+
+/* ---------- Torque spec finder (built from every page's text) ---------- */
+const TQRE=/(\d+(?:[.,]\d+)?(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?)\s*(?:Nm|N\.m|N-m|ft[.\- ]*lbs?\.?|lb[.\- ]*ft\.?|foot[\- ]pounds?|in[.\- ]*lbs?\.?|inch[\- ]pounds?|kgm)(?![a-z])/i;
+const TQRE_G=new RegExp(TQRE.source,"gi");
+let TQ=null, tqQuery="";
+function ownText(el){ const c=el.cloneNode(true); c.querySelectorAll("ol,ul,table,p,li").forEach(n=>{ if(n!==c) n.remove(); }); return c.textContent.replace(/\s+/g," ").trim(); }
+function trimToMatch(t){
+  if(t.length<=240) return t;
+  const parts=t.match(/[^.!?]+(?:[.!?]+|$)/g)||[t], keep=parts.filter(p=>TQRE.test(p));
+  const s=(keep.length?keep:parts).join(" ");
+  return s.length>260? s.slice(0,257)+"…" : s;
+}
+function buildTorque(){
+  TQ=[]; const dp=new DOMParser();
+  Object.keys(PAGES).forEach(k=>{
+    const pg=PAGES[k]; if(!TQRE.test(pg.text)) return;
+    const root=dp.parseFromString('<div id="r">'+pg.html+'</div>',"text/html").getElementById("r");
+    const it=itemFor(k), seen=new Set();
+    const push=(text,find)=>{ text=trimToMatch(text); if(!text||seen.has(text)) return; seen.add(text); TQ.push({k,title:cleanTitle(pg.h1||pg.t).replace(/^[A-Z]+-\d+,\s*/,""),code:it.code,text,find}); };
+    root.querySelectorAll("table").forEach(tb=>{ let lead="";
+      tb.querySelectorAll("tr").forEach(tr=>{ const cells=[...tr.children].map(td=>td.textContent.replace(/\s+/g," ").trim());
+        if(cells[0]&&cells[0]!=="-") lead=cells[0]; else if(lead) cells[0]=lead;
+        const t=cells.filter(x=>x&&x!=="-").join(" · "); if(TQRE.test(t)) push(t,cells.filter(x=>x&&x!=="-").pop()); }); });
+    root.querySelectorAll("li,p,dd,h3,h4").forEach(el=>{ if(el.closest("table")) return; const t=ownText(el); if(TQRE.test(t)) push(t,t.slice(0,40)); });
+    const loose=[...root.childNodes].filter(n=>n.nodeType===3).map(n=>n.nodeValue).join(" ").replace(/\s+/g," ").trim();
+    if(TQRE.test(loose)) push(loose,null);
+  });
+  const rank=e=>(e.code&&e.code!=="WIP"?"0"+e.code.replace(/\d+/,d=>d.padStart(3,"0")):"1"+e.title);
+  TQ.sort((x,y)=>rank(x).localeCompare(rank(y)));
+}
+function viewTorque(){
+  if(!TQ) buildTorque();
+  const terms=tqQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  const list=TQ.filter(e=>terms.every(t=>(e.text+" "+e.title+" "+e.code).toLowerCase().includes(t)) && (!S.car.fitOnly||fits(itemFor(e.k)).ok));
+  const groups=new Map(); list.forEach(e=>{ if(!groups.has(e.k)) groups.set(e.k,[]); groups.get(e.k).push(e); });
+  const mark=t=>{ let h=hl(t,terms); return h.replace(TQRE_G,m=>'<b class="tqv">'+m+'</b>'); };
+  return '<p class="lede">Every torque value in the manual, '+TQ.length+' in all, with the procedure it comes from. Tap one to open that page at that spot. Always check the procedure for the tightening sequence.</p>'+
+    '<div class="search inline"><input id="tqq" type="search" placeholder="Filter, e.g. head, caliper, flywheel" value="'+esc(tqQuery)+'" aria-label="Filter torque specs" autocomplete="off"></div>'+
+    (list.length?'<div class="groups">'+[...groups].map(([k,es])=>{ const it=itemFor(k), f=fits(it);
+      return '<div class="panel'+(f.ok?'':' dim')+'"><h3><span>'+(es[0].code?'<span class="code">'+esc(es[0].code)+'</span> ':'')+esc(es[0].title)+'</span><small>'+es.length+'</small></h3><ul class="rows">'+
+        es.map(e=>'<li class="row"><button class="main tq" type="button" data-tq="'+TQ.indexOf(e)+'"><span class="t">'+mark(e.text)+'</span></button></li>').join("")+'</ul></div>'; }).join("")+'</div>'
+      :'<div class="empty"><strong>No torque specs match “'+esc(tqQuery)+'”</strong>Try a part name, like “rod”, “axle” or “wheel”.</div>');
+}
+let pendingFind=null;
+function findInDoc(s){
+  if(!s) return; const want=s.replace(/\s+/g," ").trim().slice(0,40).toLowerCase();
+  const el=[...document.querySelectorAll("#doc td,#doc li,#doc p,#doc dd")].find(n=>ownText(n).toLowerCase().includes(want));
+  if(!el) return;
+  const y=el.getBoundingClientRect().top+window.scrollY-window.innerHeight/3; window.scrollTo({top:Math.max(0,y)});
+  el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),2600);
+}
+
+/* ---------- Step checkboxes in procedures ---------- */
+function wireSteps(key){
+  const lis=[...document.querySelectorAll("#doc ol > li")]; if(!lis.length) return;
+  const done=new Set(S.steps[key]||[]);
+  lis.forEach((li,i)=>{ li.classList.add("step"); li.classList.toggle("done",done.has(i));
+    const b=document.createElement("button"); b.type="button"; b.className="stepck"; b.dataset.step=i; b.setAttribute("role","checkbox"); b.setAttribute("aria-checked",done.has(i)); b.setAttribute("aria-label","Step done"); b.innerHTML="<span></span>";
+    li.insertBefore(b,li.firstChild); });
+  const bar=document.createElement("div"); bar.className="stepbar"; bar.id="stepbar"; $("#doc").before(bar); stepBar(key,lis.length);
+}
+function stepBar(key,total){
+  const n=(S.steps[key]||[]).length, bar=$("#stepbar"); if(!bar) return;
+  bar.innerHTML='<span><b>'+n+'</b> of '+total+' steps ticked off</span>'+(n?'<button class="btn small" type="button" id="clearSteps">Start over</button>':'<span class="fine">Tap the box beside a step as you finish it.</span>');
+}
+function toggleStep(key,i,btn){
+  const arr=new Set(S.steps[key]||[]); if(arr.has(i)) arr.delete(i); else arr.add(i);
+  if(arr.size) S.steps[key]=[...arr].sort((a,b)=>a-b); else delete S.steps[key]; save("steps");
+  btn.setAttribute("aria-checked",arr.has(i)); btn.parentNode.classList.toggle("done",arr.has(i));
+  stepBar(key,document.querySelectorAll("#doc ol > li").length);
+}
+
+/* ---------- Parts and shopping list ---------- */
+let pendingPartPage=null; const openTaskPh=new Set();
+const money=n=>"$"+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+function viewParts(){
+  const P=S.parts, cost=p=>(+p.price||0)*(+p.qty||1);
+  const total=P.reduce((a,p)=>a+cost(p),0), spent=P.filter(p=>p.bought).reduce((a,p)=>a+cost(p),0);
+  const pit=pendingPartPage&&itemFor(pendingPartPage);
+  const row=p=>{ const it=p.k&&itemFor(p.k); return '<li class="task'+(p.bought?' done':'')+'">'+
+    '<button class="check" type="button" role="checkbox" aria-checked="'+!!p.bought+'" data-pbought="'+esc(p.id)+'" aria-label="Bought"><span></span></button>'+
+    '<div class="body"><span class="t">'+esc(p.name)+'</span><span class="s">'+(p.pn?'<span class="code">'+esc(p.pn)+'</span>':'')+
+      '<span>'+(+p.qty>1?esc(p.qty)+' × ':'')+(p.price!==""&&p.price!=null?money(+p.price):'No price')+(+p.qty>1&&p.price?' = '+money(cost(p)):'')+'</span></span>'+
+      (it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+'</div>'+
+    '<button class="iconbtn" type="button" data-pdel="'+esc(p.id)+'" aria-label="Delete part">'+ICON.x+'</button></li>'; };
+  const need=P.filter(p=>!p.bought), got=P.filter(p=>p.bought);
+  return '<div class="progress"><div class="nums"><span class="big">'+money(total)+'</span><span class="fine">'+P.length+' part'+(P.length===1?'':'s')+'</span></div>'+
+      '<div class="bar" aria-hidden="true"><i style="width:'+(total?Math.round(spent/total*100):0)+'%"></i></div>'+
+      '<span class="fine">'+money(spent)+' bought · '+money(total-spent)+' still to buy</span></div>'+
+    '<form class="panel pform" id="addPart"><h3>Add a part</h3><div class="form">'+
+      '<label class="wide">Part<input id="pName" type="text" maxlength="120" placeholder="e.g. Water pump" required></label>'+
+      '<label>Part number<input id="pPn" type="text" maxlength="40" placeholder="944 106 017 00" autocomplete="off" spellcheck="false"></label>'+
+      '<label>Price each<input id="pPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>'+
+      '<label>Quantity<input id="pQty" type="number" inputmode="numeric" min="1" step="1" value="1"></label>'+
+      (pit?'<div class="wide forchip">For <button class="linkchip" type="button" data-open="'+esc(pit.key)+'">'+ICON.link+'<span>'+esc(fullTitle(pit))+'</span></button> <button class="btn small" type="button" id="pUnlink">Not for this page</button></div>':'')+
+      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to list</button></div></form>'+
+    '<div class="groups">'+
+      '<div class="panel"><h3>To buy<small>'+need.length+'</small></h3>'+(need.length?'<ul class="rows">'+need.map(row).join("")+'</ul>':'<p class="pad fine">'+(P.length?'Everything is bought.':'Nothing on the list yet. Add parts here, or use “Add part” on any page of the manual.')+'</p>')+'</div>'+
+      (got.length?'<div class="panel"><h3>Bought<small>'+got.length+'</small></h3><ul class="rows">'+got.map(row).join("")+'</ul></div>':'')+
+    '</div>';
+}
+
+/* ---------- Service log and reminders ---------- */
+const SVC=[ // intervals from Clark's Maintenance Schedule (MAINT-01) and Timing Belt page (ENG-04)
+ {id:"oil",name:"Engine oil and filter",mi:5000,mo:12,k:"shop-manual/eng-17.htm"},
+ {id:"beltchk",name:"Check and retension timing and balance belts",mi:15000,mo:24,k:"shop-manual/eng-10.htm"},
+ {id:"belts",name:"Replace timing and balance shaft belts",mi:45000,mo:0,k:"shop-manual/eng-05.htm"},
+ {id:"wpump",name:"Water pump (every other belt change)",mi:90000,mo:0,k:"shop-manual/cool-07.htm"},
+ {id:"brakefl",name:"Brake fluid",mi:0,mo:24,k:"shop-manual/brake-01.htm"},
+ {id:"coolant",name:"Coolant",mi:0,mo:24,k:"shop-manual/cool-02.htm"},
+ {id:"plugs",name:"Spark plugs",mi:30000,mo:24,k:"shop-manual/eng-18.htm"},
+ {id:"air",name:"Air filter",mi:30000,mo:0,k:"shop-manual/af-01.htm"},
+ {id:"trans",name:"Manual transmission oil",mi:60000,mo:0,k:"shop-manual/trans-06.htm"}
+];
+const svcInt=s=>Object.assign({mi:s.mi,mo:s.mo},S.maint[s.id]||{});
+let logPrefill=null;
+const today=()=>{ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const fmtDate=s=>{ try{ return new Date(s+"T12:00:00").toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}); }catch(e){ return s; } };
+const num=n=>Math.round(n).toLocaleString();
+function svcStatus(s){
+  const iv=svcInt(s), done=S.log.filter(l=>(l.svc||[]).includes(s.id)).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.miles||0)-(a.miles||0));
+  const last=done[0]; if(!last) return {s,iv,last:null,state:"none",msg:"Not logged yet"};
+  const odo=+S.car.miles||0, out=[]; let state="ok";
+  if(iv.mi&&last.miles){ const due=+last.miles+iv.mi, left=due-odo;
+    if(odo){ if(left<=0){state="over"; out.push(num(-left)+" mi overdue");} else { if(left<=Math.max(500,iv.mi*.1)) state="soon"; out.push(num(left)+" mi to go"); } }
+    else out.push("due at "+num(due)+" mi"); }
+  if(iv.mo&&last.date){ const d=new Date(last.date+"T12:00:00"); d.setMonth(d.getMonth()+iv.mo); const days=Math.round((d-new Date())/864e5);
+    if(days<=0){ state="over"; out.push("due "+fmtDate(d.toISOString().slice(0,10))); } else { if(days<=30&&state!=="over") state="soon"; out.push("by "+fmtDate(d.toISOString().slice(0,10))); } }
+  return {s,iv,last,state,msg:out.join(" · ")};
+}
+function dueCount(){ return SVC.map(svcStatus).filter(x=>x.state==="over"||x.state==="soon").length; }
+function viewLog(){
+  const st=SVC.map(svcStatus), pf=logPrefill||{};
+  const label={over:"Overdue",soon:"Due soon",ok:"OK",none:"No record"};
+  const entries=S.log.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.miles||0)-(a.miles||0));
+  const spent=S.log.reduce((a,l)=>a+(+l.cost||0),0);
+  return '<div class="panel"><h3>Reminders</h3><div class="pad odo"><label for="odo">Odometer now</label><input id="odo" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" value="'+esc(S.car.miles||"")+'"><span class="fine">mi. Updates itself when you log a job with a higher reading.</span></div>'+
+      '<ul class="rows">'+st.map(x=>'<li class="row svc '+x.state+'"><div class="main static"><span class="t">'+esc(x.s.name)+'</span><span class="s"><span class="badge st">'+label[x.state]+'</span><span>'+esc(x.msg)+'</span>'+
+        (x.last?'<span>Last: '+esc(fmtDate(x.last.date))+(x.last.miles?' at '+num(x.last.miles)+' mi':'')+'</span>':'')+'<span>Every '+[x.iv.mi?num(x.iv.mi)+' mi':'',x.iv.mo?(x.iv.mo%12?x.iv.mo+' months':(x.iv.mo/12)+(x.iv.mo===12?' year':' years')):''].filter(Boolean).join(' or ')+'</span></span></div>'+
+        '<button class="btn small" type="button" data-logsvc="'+x.s.id+'">'+ICON.plus+'Log</button></li>').join("")+'</ul>'+
+      '<details class="help inpanel"><summary>Change intervals</summary><div class="ivs">'+SVC.map(s=>{const iv=svcInt(s);return '<div class="iv"><span>'+esc(s.name)+'</span><label>mi<input type="number" min="0" step="500" data-ivmi="'+s.id+'" value="'+(iv.mi||"")+'" placeholder="–"></label><label>months<input type="number" min="0" step="1" data-ivmo="'+s.id+'" value="'+(iv.mo||"")+'" placeholder="–"></label></div>'}).join("")+
+        '<p class="fine">Defaults come from Clark\'s <button class="linkchip" type="button" data-open="shop-manual/maint-01.htm">Maintenance Schedule</button>, using his 5,000-mile oil change advice. <button class="linkchip" type="button" id="ivReset">Reset to defaults</button></p></div></details></div>'+
+    '<form class="panel pform" id="addLog"><h3>Log work</h3><div class="form">'+
+      '<label>Date<input id="lDate" type="date" value="'+esc(pf.date||today())+'" required></label>'+
+      '<label>Odometer<input id="lMiles" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" value="'+esc(pf.miles||S.car.miles||"")+'"></label>'+
+      '<label class="wide">What you did<input id="lWhat" type="text" maxlength="200" placeholder="e.g. Oil and filter, Mobil 1 15W-50" value="'+esc(pf.what||"")+'" required></label>'+
+      '<label>Cost<input id="lCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>'+
+      '<div class="wide"><span class="fine">Counts as</span><div class="svcpick">'+SVC.map(s=>'<label class="tick"><input type="checkbox" value="'+s.id+'"'+((pf.svc||[]).includes(s.id)?' checked':'')+'>'+esc(s.name)+'</label>').join("")+'</div></div>'+
+      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to log</button></div></form>'+
+    '<div class="panel"><h3>History<small>'+entries.length+(spent?' · '+money(spent):'')+'</small></h3>'+(entries.length?'<ul class="rows">'+entries.map(l=>'<li class="task"><div class="body" style="padding-left:10px"><span class="t">'+esc(l.what)+'</span><span class="s"><span class="code">'+esc(fmtDate(l.date))+'</span>'+(l.miles?'<span>'+num(l.miles)+' mi</span>':'')+(l.cost?'<span>'+money(+l.cost)+'</span>':'')+'</span></div><button class="iconbtn" type="button" data-ldel="'+esc(l.id)+'" aria-label="Delete entry">'+ICON.x+'</button></li>').join("")+'</ul>':'<p class="pad fine">No work logged yet.</p>')+'</div>';
+}
+
+/* ---------- Export and backup ---------- */
+const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint"];
+let bkPhotos=true;
+function viewBackup(){
+  let n=0; phCounts.forEach(v=>n+=v);
+  return '<div class="panel"><h3>Save a backup</h3><div class="pad col">'+
+      '<p>Saves your saved pages, notes, project jobs, parts list, service log, ticked steps and car details to one file. Keep it somewhere safe, or use it to move everything to a new phone or your tablet.</p>'+
+      '<label class="tick"><input type="checkbox" id="bkPhotos"'+(bkPhotos?' checked':'')+'> Include my photos ('+n+')</label>'+
+      '<div><button class="btn primary" type="button" id="bkSave">'+ICON.down+'Save backup file</button></div></div></div>'+
+    '<div class="panel"><h3>Restore from a backup</h3><div class="pad col">'+
+      '<p>Adds everything from a backup file to this device. Nothing here is deleted. Where both have a note on the same page, both are kept.</p>'+
+      '<div><label class="btn" id="bkOpenLbl">'+ICON.up+'Choose backup file<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div></div></div>'+
+    (IN_ARTIFACT?'<p class="fine">In Claude, your data also syncs to your account. Photos stay on this device.</p>':'<p class="fine">Everything is stored on this device only. Make a backup before you uninstall the app or clear its data.</p>');
+}
+function b64(blob){ return new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.readAsDataURL(blob); }); }
+async function makeBackup(){
+  const data={}; DATA_KEYS.forEach(k=>data[k]=S[k]);
+  const out={app:"944-shop-companion",format:1,exported:new Date().toISOString(),data,photos:[]};
+  if(bkPhotos){ try{ for(const p of await phAll()) out.photos.push({id:p.id,owner:p.owner,at:p.at,type:p.blob.type||"image/jpeg",data:await b64(p.blob)}); }catch(e){} }
+  return JSON.stringify(out);
+}
+async function saveBackup(){
+  const name="944-shop-backup-"+today()+".json"; toast("Preparing backup…");
+  const text=await makeBackup();
+  if(IN_APP && window.ShopApp && window.ShopApp.saveFile){ window.ShopApp.saveFile(name,"application/json",text); return; }
+  if(IN_ARTIFACT){ try{ const dl=await window.claude.use("downloads"); if(dl){ await dl.save({filename:name,data:text}); toast("Backup saved"); return; } }catch(e){ if(e&&e.code==="declined") return; toast("Couldn't save the file here"); return; } }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); toast("Backup saved to Downloads");
+}
+window.__shopSaved=(ok)=>toast(ok?"Backup saved":"Backup not saved");
+async function restoreBackup(file){
+  let b; try{ b=JSON.parse(await file.text()); }catch(e){ toast("That isn't a backup file"); return; }
+  if(!b||b.app!=="944-shop-companion"||!b.data){ toast("That isn't a 944 Shop Companion backup"); return; }
+  const d=b.data, byId=(a,b2)=>{ const ids=new Set(a.map(x=>x.id)); return a.concat((b2||[]).filter(x=>x&&x.id&&!ids.has(x.id))); };
+  if(Array.isArray(d.favs)) S.favs=[...new Set(S.favs.concat(d.favs))];
+  if(Array.isArray(d.recent)){ const m=new Map(); S.recent.concat(d.recent).forEach(r=>{ if(r&&r.k&&(!m.has(r.k)||m.get(r.k).at<r.at)) m.set(r.k,r); }); S.recent=[...m.values()].sort((a,b2)=>b2.at-a.at).slice(0,40); }
+  if(d.notes&&typeof d.notes==="object") Object.keys(d.notes).forEach(k=>{ const a=(S.notes[k]||"").trim(), n=String(d.notes[k]||"").trim(); if(!n||a===n||a.includes(n)) return; S.notes[k]=a?a+"\n\n— From backup —\n"+n:n; });
+  ["tasks","parts","log"].forEach(k=>{ if(Array.isArray(d[k])) S[k]=byId(S[k],d[k]); });
+  if(d.steps&&typeof d.steps==="object") Object.keys(d.steps).forEach(k=>{ S.steps[k]=[...new Set((S.steps[k]||[]).concat(d.steps[k]||[]))].sort((a,b2)=>a-b2); });
+  if(d.maint&&typeof d.maint==="object") S.maint=Object.assign({},d.maint,S.maint);
+  if(d.car&&typeof d.car==="object"){ const c=S.car; if(!c.name&&d.car.name) c.name=d.car.name; if((+d.car.miles||0)>(+c.miles||0)) c.miles=+d.car.miles; if(d.car.model) c.model=d.car.model; if(d.car.year) c.year=d.car.year; }
+  DATA_KEYS.forEach(k=>save(k));
+  let n=0; for(const p of (b.photos||[])){ try{ const bin=atob(p.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+    await idbReq("readwrite",st=>st.put({id:p.id,owner:p.owner,at:p.at||Date.now(),blob:new Blob([u],{type:p.type||"image/jpeg"})})); n++; }catch(e){} }
+  await phLoadCounts(); render(); toast("Backup restored"+(n?" with "+n+" photo"+(n===1?"":"s"):""));
+}
+
+/* ---------- Garage mode: bigger text, screen stays on ---------- */
+let wakeLock=null;
+async function keepAwake(on){
+  if(window.ShopApp&&window.ShopApp.keepScreenOn){ try{ window.ShopApp.keepScreenOn(!!on); }catch(e){} }
+  try{ if(on&&"wakeLock" in navigator&&document.visibilityState==="visible"){ if(!wakeLock){ wakeLock=await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release",()=>{wakeLock=null}); } }
+       else if(!on&&wakeLock){ await wakeLock.release(); wakeLock=null; } }catch(e){}
+}
+function applyGarage(){ document.documentElement.classList.toggle("garage-mode",!!S.ui.garage); const b=$("#garageBtn"); if(b){ b.setAttribute("aria-pressed",!!S.ui.garage); } keepAwake(!!S.ui.garage); }
+document.addEventListener("visibilitychange",()=>{ if(S.ui.garage&&document.visibilityState==="visible") keepAwake(true); });
+
+/* ---------- Garage tab ---------- */
+const GTABS=[["torque","Torque specs"],["parts","Parts list"],["log","Service log"],["backup","Backup"]];
+function viewGarage(){
+  const g=GTABS.some(x=>x[0]===S.ui.gtab)?S.ui.gtab:"torque", due=dueCount();
+  return '<section class="view">'+
+    '<div><p class="eyebrow">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+
+    '<div class="chips" role="toolbar" aria-label="Garage tools">'+GTABS.map(([id,n])=>'<button class="chip" type="button" data-gtab="'+id+'" aria-pressed="'+(id===g)+'">'+n+(id==="log"&&due?'<span class="n dot">'+due+'</span>':id==="parts"&&S.parts.length?'<span class="n">'+S.parts.filter(p=>!p.bought).length+'</span>':'')+'</button>').join("")+'</div>'+
+    (g==="torque"?viewTorque():g==="parts"?viewParts():g==="log"?viewLog():viewBackup())+
+    (g==="torque"?creditLine():'')+
+  '</section>';
+}
+function goGarage(sub){ S.ui.gtab=sub; lsSet("ui",S.ui); current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#garage") location.hash="#garage"; else render(); window.scrollTo(0,0); }
+
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-gtab],[data-tq],[data-pbought],[data-pdel],[data-ldel],[data-logsvc],[data-step],#pUnlink,#ivReset,#clearSteps,#bkSave,#garageBtn,#toParts,[data-tph]");
+  if(!t) return;
+  const keep=()=>{ const y=window.scrollY; render(); window.scrollTo(0,y); };
+  if(t.dataset.tph){ const id=t.dataset.tph; if(openTaskPh.has(id)) openTaskPh.delete(id); else openTaskPh.add(id); keep(); return; }
+  if(t.dataset.gtab){ S.ui.gtab=t.dataset.gtab; lsSet("ui",S.ui); render(); return; }
+  if(t.dataset.tq!=null){ const en=TQ[+t.dataset.tq]; if(en){ pendingFind=en.find||en.text; openPage(en.k); } return; }
+  if(t.dataset.pbought){ const p=S.parts.find(x=>x.id===t.dataset.pbought); if(p){ p.bought=!p.bought; save("parts"); keep(); } return; }
+  if(t.dataset.pdel){ const i=S.parts.findIndex(x=>x.id===t.dataset.pdel); if(i>=0){ const [g]=S.parts.splice(i,1); save("parts"); keep(); toast("Deleted “"+g.name.slice(0,40)+"”",()=>{ S.parts.splice(i,0,g); save("parts"); keep(); }); } return; }
+  if(t.dataset.ldel){ const i=S.log.findIndex(x=>x.id===t.dataset.ldel); if(i>=0){ const [g]=S.log.splice(i,1); save("log"); keep(); toast("Log entry deleted",()=>{ S.log.splice(i,0,g); save("log"); keep(); }); } return; }
+  if(t.dataset.logsvc){ const s=SVC.find(x=>x.id===t.dataset.logsvc); logPrefill={what:s.name,svc:[s.id]}; render(); const f=$("#addLog"); if(f){ f.scrollIntoView({block:"start"}); const w=$("#lMiles"); if(w) w.focus({preventScroll:true}); } return; }
+  if(t.dataset.step!=null){ e.stopPropagation(); if(current) toggleStep(current.key,+t.dataset.step,t); return; }
+  if(t.id==="pUnlink"){ pendingPartPage=null; keep(); return; }
+  if(t.id==="ivReset"){ S.maint={}; save("maint"); keep(); toast("Intervals reset to Clark's defaults"); return; }
+  if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
+  if(t.id==="bkSave"){ saveBackup(); return; }
+  if(t.id==="garageBtn"){ S.ui.garage=!S.ui.garage; lsSet("ui",S.ui); applyGarage(); toast(S.ui.garage?"Garage mode on: bigger text, and the screen stays on":"Garage mode off"); return; }
+  if(t.id==="toParts"){ pendingPartPage=current&&current.key; goGarage("parts"); setTimeout(()=>{ const n=$("#pName"); if(n){ n.scrollIntoView({block:"center"}); n.focus(); } },60); return; }
+},true);
+document.addEventListener("submit",e=>{
+  if(e.target.id==="addPart"){ e.preventDefault(); const name=$("#pName").value.trim(); if(!name) return;
+    S.parts.push({id:uidMake(),name:name.slice(0,120),pn:$("#pPn").value.trim().slice(0,40),price:$("#pPrice").value===""?"":Math.max(0,+$("#pPrice").value),qty:Math.max(1,parseInt($("#pQty").value,10)||1),bought:false,k:pendingPartPage||null,at:Date.now()});
+    save("parts"); render(); toast("Added to your parts list"); const n=$("#pName"); if(n) n.focus(); }
+  if(e.target.id==="addLog"){ e.preventDefault(); const what=$("#lWhat").value.trim(); if(!what) return;
+    const miles=$("#lMiles").value===""?null:Math.max(0,parseInt($("#lMiles").value,10)||0);
+    const svc=[...document.querySelectorAll(".svcpick input:checked")].map(i=>i.value);
+    S.log.push({id:uidMake(),date:$("#lDate").value||today(),miles,what:what.slice(0,200),cost:$("#lCost").value===""?null:Math.max(0,+$("#lCost").value),svc,at:Date.now()});
+    if(miles&&miles>(+S.car.miles||0)){ S.car.miles=miles; save("car"); }
+    save("log"); logPrefill=null; render(); toast("Logged"); }
+});
+document.addEventListener("change",e=>{
+  const el=e.target;
+  if(el.dataset&&el.dataset.addph){ const files=[...el.files]; el.value=""; if(files.length) addPhotos(el.dataset.addph,files); return; }
+  if(el.id==="bkFile"){ const f=el.files[0]; el.value=""; if(f) restoreBackup(f); return; }
+  if(el.id==="bkPhotos"){ bkPhotos=el.checked; return; }
+  if(el.id==="odo"){ S.car.miles=el.value===""?null:Math.max(0,parseInt(el.value,10)||0); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+  if(el.dataset&&(el.dataset.ivmi||el.dataset.ivmo)){ const id=el.dataset.ivmi||el.dataset.ivmo, f=el.dataset.ivmi?"mi":"mo", s=SVC.find(x=>x.id===id);
+    const m=Object.assign({},S.maint[id]||{}); m[f]=el.value===""?0:Math.max(0,parseInt(el.value,10)||0); if(m.mi===s.mi) delete m.mi; if(m.mo===s.mo) delete m.mo;
+    if(Object.keys(m).length) S.maint[id]=m; else delete S.maint[id]; save("maint"); const y=window.scrollY; render(); window.scrollTo(0,y); const d=document.querySelector(".inpanel"); if(d) d.open=true; window.scrollTo(0,y); return; }
+});
+document.addEventListener("input",e=>{
+  if(e.target.id==="tqq"){ tqQuery=e.target.value; clearTimeout(tqQuery.t); const pos=e.target.selectionStart; render(); const n=$("#tqq"); if(n){ n.focus(); try{n.setSelectionRange(pos,pos)}catch(x){} } }
+});
+
 /* ---------- Navigation ---------- */
 let current=null; // {key, anchor} when reading a page
 const backStack=[];
-function currentTab(){const h=location.hash.replace("#","");return ["manual","site","saved","project"].includes(h)?h:(S.ui.tab||"manual")}
+function currentTab(){const h=location.hash.replace("#","");return ["manual","site","saved","project","garage"].includes(h)?h:(S.ui.tab||"manual")}
 function render(){
   const q=$("#q").value.trim(), tab=currentTab();
   document.querySelectorAll("nav.tabs a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===tab&&!q&&!current?"page":"false"));
@@ -340,10 +666,11 @@ function render(){
   if(!loaded) html='<div class="loading">Loading the shop manual…</div>';
   else if(current) html=viewReader(current.key,current.anchor);
   else if(q) html=viewSearch(q);
-  else html=tab==="site"?viewSite():tab==="saved"?viewSaved():tab==="project"?viewProject():viewManual();
+  else html=tab==="site"?viewSite():tab==="saved"?viewSaved():tab==="project"?viewProject():tab==="garage"?viewGarage():viewManual();
   $("#main").innerHTML=html;
   const sw=$("#syncwrap"); if(sw) sw.replaceWith(syncEl());
-  if(current) wireReader();
+  if(current){ wireReader(); wireSteps(current.key); if(pendingFind){ const f=pendingFind; pendingFind=null; setTimeout(()=>findInDoc(f),40); } }
+  fillStrips();
 }
 function softRender(k){
   const ta=$("#noteText");
@@ -549,6 +876,8 @@ Promise.all([
   if(IS_TV){ const c=document.querySelector(".chip,[data-open]"); if(c) c.focus(); }
 }).catch(()=>{ $("#main").innerHTML='<div class="empty"><strong>The manual didn\'t load</strong>Check your connection and reload. Once the app is installed, it works offline.</div>'; });
 initSync();
+applyGarage();
+phLoadCounts().then(()=>{ if(loaded&&(currentTab()==="project"||currentTab()==="garage")&&!current) { const y=window.scrollY; render(); window.scrollTo(0,y); } });
 if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost") && !window.claude && !IN_APP){
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 }

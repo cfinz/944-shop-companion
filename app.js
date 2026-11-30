@@ -151,6 +151,9 @@ const ICON={
  cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
  down:'<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
  up:'<svg viewBox="0 0 24 24"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>',
+ move:'<svg viewBox="0 0 24 24"><path d="M12 3v18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3"/></svg>',
+ upA:'<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>',
+ downA:'<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
  cart:'<svg viewBox="0 0 24 24"><path d="M3 4h2l2 11h11l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>',
  link:'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>'
 };
@@ -209,7 +212,7 @@ function viewManual(){
     '<div><p class="eyebrow">Clark\'s Garage Shop Manual</p><h2 class="sec">'+esc(cat.name)+'</h2></div>'+
     '<div class="chips" role="toolbar" aria-label="Manual chapters">'+SM.map(c=>'<button class="chip" type="button" data-cat="'+c.id+'" aria-pressed="'+(c.id===cat.id)+'">'+esc(c.name)+'<span class="n">'+c.items.length+'</span></button>').join("")+'</div>'+
     (S.car.fitOnly?'<p class="lede">Showing only pages that fit your '+esc(carLabel())+'. Change this in Settings.</p>':'')+
-    '<div class="groups">'+panels.map(p=>'<div class="panel"><h3>'+esc(p.name)+'<small>'+p.items.length+'</small></h3><ul class="rows">'+p.items.map(i=>rowHTML(i)).join("")+'</ul></div>').join("")+'</div>'+
+    '<div class="groups">'+panels.map(p=>'<div class="panel" data-group="'+esc(p.name)+'"><h3>'+esc(p.name)+'<small>'+p.items.length+'</small></h3><ul class="rows">'+p.items.map(i=>rowHTML(i)).join("")+'</ul></div>').join("")+'</div>'+
     creditLine()+
   '</section>';
 }
@@ -221,7 +224,7 @@ function viewSite(){
       '<div class="actions"><button class="btn small" type="button" data-open="home2.htm">Read the welcome and memorial note</button><a class="btn small" href="https://clarks-garage.com/" target="_blank" rel="noopener">'+ICON.ext+'Visit the live site</a></div>'+
     '</div>'+
     '<div><p class="eyebrow">clarks-garage.com</p><h2 class="sec">Site pages</h2></div>'+
-    '<div class="groups">'+SITE.map(s=>'<div class="panel"><h3>'+esc(s.name)+'<small>'+s.items.length+'</small></h3><ul class="rows">'+s.items.map(([t,p])=>rowHTML(ITEMS.find(i=>i.site&&i.key===p&&i.title===t)||itemFor(p))).join("")+'</ul></div>').join("")+'</div>'+
+    '<div class="groups">'+SITE.map(s=>'<div class="panel" data-group="'+esc(s.name)+'"><h3>'+esc(s.name)+'<small>'+s.items.length+'</small></h3><ul class="rows">'+s.items.map(([t,p])=>rowHTML(ITEMS.find(i=>i.site&&i.key===p&&i.title===t)||itemFor(p))).join("")+'</ul></div>').join("")+'</div>'+
     '<p class="credit-line">Not included: the site\'s forum (members\' posts) and chat room. Use the live site for those.</p>'+
   '</section>';
 }
@@ -254,19 +257,11 @@ function viewProject(){
   const jm=jobMoney(), nextAch=ACH.find(a=>!S.ach[a.amt]);
   const starterLeft=STARTER.filter(([txt])=>!T.some(t=>t.text===txt));
   return '<section class="view">'+
-    '<div><p class="eyebrow">Restoration</p><h2 class="sec">Project</h2></div>'+
-    '<div class="progress"><div class="nums"><span class="big">'+done+'<span style="color:var(--muted);font-size:22px"> / '+T.length+'</span></span><span id="syncwrap"></span></div><div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div><span style="font-size:13px;color:var(--muted)">'+(T.length?pct+'% of jobs done':'Add the jobs you plan to do on the car')+'</span>'+
+    '<div class="vhead"><div><p class="eyebrow">Restoration</p><h2 class="sec">Project</h2></div>'+arrangeBtn()+'</div>'+
+    cells("project",[["progress","Progress and money",'<div class="progress"><div class="nums"><span class="big">'+done+'<span style="color:var(--muted);font-size:22px"> / '+T.length+'</span></span><span id="syncwrap"></span></div><div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div><span style="font-size:13px;color:var(--muted)">'+(T.length?pct+'% of jobs done':'Add the jobs you plan to do on the car')+'</span>'+
       '<div class="money"><div><span class="lbl">Spent on finished jobs</span><span class="amt">'+money(jm.spent)+'</span></div><div><span class="lbl">Still to spend (estimates)</span><span class="amt muted">'+money(jm.pending)+'</span></div><div><span class="lbl">Project total</span><span class="amt muted">'+money(jm.spent+jm.pending)+'</span></div></div>'+
       (nextAch?'<span class="fine">Next achievement at '+money(nextAch.amt)+': '+money(nextAch.amt-jm.spent)+' to go. Tap “Add cost” on a job to track what it cost.</span>':'<span class="fine">Every achievement unlocked. The car is now officially a lifestyle.</span>')+
-    '</div>'+
-    '<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+
-    '<div class="groups">'+
-      '<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'+
-      suggestPanel()+
-      (closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')+
-      achPanel()+
-      (starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')+
-    '</div>'+
+    '</div>'],["todo","To do",'<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+'<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'],["suggested","Suggested jobs",suggestPanel()],["done","Done",(closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')],["ach","Achievements",achPanel()],["starter","Common 944 jobs",(starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')]])+
     '<details class="help"><summary>Install on your phone or tablet</summary><div>'+
       '<p><strong>iPhone or iPad:</strong> open the app in Safari, tap Share, then <em>Add to Home Screen</em>.</p>'+
       '<p><strong>Android:</strong> open the app in Chrome, tap the ⋮ menu, then <em>Install app</em> or <em>Add to Home screen</em>.</p>'+
@@ -318,10 +313,9 @@ function viewReader(key,anchor){
   const pg=PAGES[key], it=itemFor(key);
   if(!pg) return '<section class="reader"><div class="rbar"><button class="back" type="button" data-back>'+ICON.back+'Back</button></div><div class="empty"><strong>'+esc(it.title)+' isn\'t in the offline copy</strong>'+(it.wip?'Clark\'s Garage lists this page but it was never written.':'Open it on the live site instead.')+'</div><a class="btn" href="'+esc(LIVE+key)+'" target="_blank" rel="noopener">'+ICON.ext+'Open on clarks-garage.com</a></section>';
   const f=fits(it), inTasks=S.tasks.some(t=>t.k===key), last=S.recent.find(r=>r.k===key);
-  const crumb=it.site?"Site"+(it.group?" · "+it.group:""):"Shop Manual · "+it.catName+(it.group?" › "+it.group:"");
   return '<section class="reader">'+
     '<div class="rbar"><button class="back" type="button" data-back>'+ICON.back+'Back</button></div>'+
-    '<div class="crumb">'+(it.code?'<span class="code">'+esc(it.code)+'</span>':'')+'<span>'+esc(crumb)+'</span></div>'+
+    '<nav class="crumb" aria-label="Where this page is">'+(it.code?'<span class="code">'+esc(it.code)+'</span>':'')+crumbLinks(it)+'</nav>'+
     '<h2 class="title">'+esc(cleanTitle(pg.h1||pg.t).replace(/^[A-Z]+-\d+,\s*/,""))+'</h2>'+
     (f.ok?'':'<div class="fit no">Probably not for your '+esc(carLabel())+'. '+esc(f.why)+'</div>')+
     '<div class="actions">'+
@@ -480,20 +474,15 @@ function viewParts(){
       (it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+'</div>'+
     '<button class="iconbtn" type="button" data-pdel="'+esc(p.id)+'" aria-label="Delete part">'+ICON.x+'</button></li>'; };
   const need=P.filter(p=>!p.bought), got=P.filter(p=>p.bought);
-  return '<div class="progress"><div class="nums"><span class="big">'+money(total)+'</span><span class="fine">'+P.length+' part'+(P.length===1?'':'s')+'</span></div>'+
+  return cells("parts",[["summary","Totals",'<div class="progress"><div class="nums"><span class="big">'+money(total)+'</span><span class="fine">'+P.length+' part'+(P.length===1?'':'s')+'</span></div>'+
       '<div class="bar" aria-hidden="true"><i style="width:'+(total?Math.round(spent/total*100):0)+'%"></i></div>'+
-      '<span class="fine">'+money(spent)+' bought · '+money(total-spent)+' still to buy</span></div>'+
-    '<form class="panel pform" id="addPart"><h3>Add a part</h3><div class="form">'+
+      '<span class="fine">'+money(spent)+' bought · '+money(total-spent)+' still to buy</span></div>'],["add","Add a part",'<form class="panel pform" id="addPart"><h3>Add a part</h3><div class="form">'+
       '<label class="wide">Part<input id="pName" type="text" maxlength="120" placeholder="e.g. Water pump" required></label>'+
       '<label>Part number<input id="pPn" type="text" maxlength="40" placeholder="944 106 017 00" autocomplete="off" spellcheck="false"></label>'+
       '<label>Price each<input id="pPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>'+
       '<label>Quantity<input id="pQty" type="number" inputmode="numeric" min="1" step="1" value="1"></label>'+
       (pit?'<div class="wide forchip">For <button class="linkchip" type="button" data-open="'+esc(pit.key)+'">'+ICON.link+'<span>'+esc(fullTitle(pit))+'</span></button> <button class="btn small" type="button" id="pUnlink">Not for this page</button></div>':'')+
-      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to list</button></div></form>'+
-    '<div class="groups">'+
-      '<div class="panel"><h3>To buy<small>'+need.length+'</small></h3>'+(need.length?'<ul class="rows">'+need.map(row).join("")+'</ul>':'<p class="pad fine">'+(P.length?'Everything is bought.':'Nothing on the list yet. Add parts here, or use “Add part” on any page of the manual.')+'</p>')+'</div>'+
-      (got.length?'<div class="panel"><h3>Bought<small>'+got.length+'</small></h3><ul class="rows">'+got.map(row).join("")+'</ul></div>':'')+
-    '</div>';
+      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to list</button></div></form>'],["need","To buy",'<div class="panel"><h3>To buy<small>'+need.length+'</small></h3>'+(need.length?'<ul class="rows">'+need.map(row).join("")+'</ul>':'<p class="pad fine">'+(P.length?'Everything is bought.':'Nothing on the list yet. Add parts here, or use “Add part” on any page of the manual.')+'</p>')+'</div>'],["got","Bought",(got.length?'<div class="panel"><h3>Bought<small>'+got.length+'</small></h3><ul class="rows">'+got.map(row).join("")+'</ul></div>':'')]]);
 }
 
 /* ---------- Service log and reminders ---------- */
@@ -535,20 +524,18 @@ function viewLog(){
   const label={over:"Overdue",soon:"Due soon",ok:"OK",none:"No record"};
   const entries=S.log.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.miles||0)-(a.miles||0));
   const spent=S.log.reduce((a,l)=>a+(+l.cost||0),0);
-  return '<div class="panel"><h3>Reminders</h3><div class="pad odo"><label for="odo">Odometer now</label><input id="odo" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" value="'+esc(S.car.miles||"")+'"><span class="fine">mi. Updates itself when you log a job with a higher reading.</span></div>'+
+  return cells("log",[["rem","Reminders",'<div class="panel"><h3>Reminders</h3><div class="pad odo"><label for="odo">Odometer now</label><input id="odo" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" value="'+esc(S.car.miles||"")+'"><span class="fine">mi. Updates itself when you log a job with a higher reading.</span></div>'+
       '<ul class="rows">'+st.map(x=>'<li class="row svc '+x.state+'"><div class="main static"><span class="t">'+esc(x.s.name)+'</span><span class="s"><span class="badge st">'+label[x.state]+'</span><span>'+esc(x.msg)+'</span>'+
         (x.last?'<span>Last: '+esc(fmtDate(x.last.date))+(x.last.miles?' at '+num(x.last.miles)+' mi':'')+'</span>':'')+'<span>Every '+[x.iv.mi?num(x.iv.mi)+' mi':'',x.iv.mo?(x.iv.mo%12?x.iv.mo+' months':(x.iv.mo/12)+(x.iv.mo===12?' year':' years')):''].filter(Boolean).join(' or ')+'</span></span></div>'+
         '<button class="btn small" type="button" data-logsvc="'+x.s.id+'">'+ICON.plus+'Log</button></li>').join("")+'</ul>'+
       '<details class="help inpanel"><summary>Change intervals</summary><div class="ivs">'+svcFor().map(s=>{const iv=svcInt(s);return '<div class="iv"><span>'+esc(s.name)+'</span><label>mi<input type="number" min="0" step="500" data-ivmi="'+s.id+'" value="'+(iv.mi||"")+'" placeholder="–"></label><label>months<input type="number" min="0" step="1" data-ivmo="'+s.id+'" value="'+(iv.mo||"")+'" placeholder="–"></label></div>'}).join("")+
-        '<p class="fine">Defaults come from Clark\'s <button class="linkchip" type="button" data-open="shop-manual/maint-01.htm">Maintenance Schedule</button>, using his 5,000-mile oil change advice. <button class="linkchip" type="button" id="ivReset">Reset to defaults</button></p></div></details></div>'+
-    '<form class="panel pform" id="addLog"><h3>Log work</h3><div class="form">'+
+        '<p class="fine">Defaults come from Clark\'s <button class="linkchip" type="button" data-open="shop-manual/maint-01.htm">Maintenance Schedule</button>, using his 5,000-mile oil change advice. <button class="linkchip" type="button" id="ivReset">Reset to defaults</button></p></div></details></div>'],["add","Log work",'<form class="panel pform" id="addLog"><h3>Log work</h3><div class="form">'+
       '<label>Date<input id="lDate" type="date" value="'+esc(pf.date||today())+'" required></label>'+
       '<label>Odometer<input id="lMiles" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" value="'+esc(pf.miles||S.car.miles||"")+'"></label>'+
       '<label class="wide">What you did<input id="lWhat" type="text" maxlength="200" placeholder="e.g. Oil and filter, Mobil 1 15W-50" value="'+esc(pf.what||"")+'" required></label>'+
       '<label>Cost<input id="lCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>'+
       '<div class="wide"><span class="fine">Counts as</span><div class="svcpick">'+svcFor().map(s=>'<label class="tick"><input type="checkbox" value="'+s.id+'"'+((pf.svc||[]).includes(s.id)?' checked':'')+'>'+esc(s.name)+'</label>').join("")+'</div></div>'+
-      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to log</button></div></form>'+
-    '<div class="panel"><h3>History<small>'+entries.length+(spent?' · '+money(spent):'')+'</small></h3>'+(entries.length?'<ul class="rows">'+entries.map(l=>'<li class="task"><div class="body" style="padding-left:10px"><span class="t">'+esc(l.what)+'</span><span class="s"><span class="code">'+esc(fmtDate(l.date))+'</span>'+(l.miles?'<span>'+num(l.miles)+' mi</span>':'')+(l.cost?'<span>'+money(+l.cost)+'</span>':'')+'</span></div><button class="iconbtn" type="button" data-ldel="'+esc(l.id)+'" aria-label="Delete entry">'+ICON.x+'</button></li>').join("")+'</ul>':'<p class="pad fine">No work logged yet.</p>')+'</div>';
+      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to log</button></div></form>'],["hist","History",'<div class="panel"><h3>History<small>'+entries.length+(spent?' · '+money(spent):'')+'</small></h3>'+(entries.length?'<ul class="rows">'+entries.map(l=>'<li class="task"><div class="body" style="padding-left:10px"><span class="t">'+esc(l.what)+'</span><span class="s"><span class="code">'+esc(fmtDate(l.date))+'</span>'+(l.miles?'<span>'+num(l.miles)+' mi</span>':'')+(l.cost?'<span>'+money(+l.cost)+'</span>':'')+'</span></div><button class="iconbtn" type="button" data-ldel="'+esc(l.id)+'" aria-label="Delete entry">'+ICON.x+'</button></li>').join("")+'</ul>':'<p class="pad fine">No work logged yet.</p>')+'</div>']]);
 }
 
 /* ---------- Export and backup ---------- */
@@ -556,14 +543,12 @@ const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","ma
 let bkPhotos=true;
 function viewBackup(){
   let n=0; phCounts.forEach(v=>n+=v);
-  return '<div class="panel"><h3>Save a backup</h3><div class="pad col">'+
+  return cells("backup",[["save","Save a backup",'<div class="panel"><h3>Save a backup</h3><div class="pad col">'+
       '<p>Saves your saved pages, notes, project jobs, parts list, service log, ticked steps and car details to one file. Keep it somewhere safe, or use it to move everything to a new phone or your tablet.</p>'+
       '<label class="tick"><input type="checkbox" id="bkPhotos"'+(bkPhotos?' checked':'')+'> Include my photos ('+n+')</label>'+
-      '<div><button class="btn primary" type="button" id="bkSave">'+ICON.down+'Save backup file</button></div></div></div>'+
-    '<div class="panel"><h3>Restore from a backup</h3><div class="pad col">'+
+      '<div><button class="btn primary" type="button" id="bkSave">'+ICON.down+'Save backup file</button></div></div></div>'],["restore","Restore",'<div class="panel"><h3>Restore from a backup</h3><div class="pad col">'+
       '<p>Adds everything from a backup file to this device. Nothing here is deleted. Where both have a note on the same page, both are kept.</p>'+
-      '<div><label class="btn" id="bkOpenLbl">'+ICON.up+'Choose backup file<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div></div></div>'+
-    (IN_ARTIFACT?'<p class="fine">In Claude, your data also syncs to your account. Photos stay on this device.</p>':'<p class="fine">Everything is stored on this device only. Make a backup before you uninstall the app or clear its data.</p>');
+      '<div><label class="btn" id="bkOpenLbl">'+ICON.up+'Choose backup file<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div></div></div>']])+    (IN_ARTIFACT?'<p class="fine">In Claude, your data also syncs to your account. Photos stay on this device.</p>':'<p class="fine">Everything is stored on this device only. Make a backup before you uninstall the app or clear its data.</p>');
 }
 function b64(blob){ return new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.readAsDataURL(blob); }); }
 async function makeBackup(){
@@ -613,7 +598,7 @@ const GTABS=[["torque","Torque specs"],["parts","Parts list"],["log","Service lo
 function viewGarage(){
   const g=GTABS.some(x=>x[0]===S.ui.gtab)?S.ui.gtab:"torque", due=dueCount();
   return '<section class="view">'+
-    '<div><p class="eyebrow">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+
+    '<div class="vhead"><div><p class="eyebrow">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"?'':arrangeBtn())+'</div>'+
     '<div class="chips" role="toolbar" aria-label="Garage tools">'+GTABS.map(([id,n])=>'<button class="chip" type="button" data-gtab="'+id+'" aria-pressed="'+(id===g)+'">'+n+(id==="log"&&due?'<span class="n dot">'+due+'</span>':id==="parts"&&S.parts.length?'<span class="n">'+S.parts.filter(p=>!p.bought).length+'</span>':'')+'</button>').join("")+'</div>'+
     (g==="torque"?viewTorque():g==="parts"?viewParts():g==="log"?viewLog():viewBackup())+
     (g==="torque"?creditLine():'')+
@@ -637,7 +622,8 @@ document.addEventListener("click",e=>{
   if(t.id==="ivReset"){ S.maint={}; save("maint"); keep(); toast("Intervals reset to Clark's defaults"); return; }
   if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
   if(t.id==="bkSave"){ saveBackup(); return; }
-  if(t.id==="garageBtn"){ S.ui.garage=!S.ui.garage; lsSet("ui",S.ui); applyGarage(); toast(S.ui.garage?"Garage mode on: bigger text, and the screen stays on":"Garage mode off"); return; }
+  if(t.id==="garageBtn"&&lpFired){ lpFired=false; return; }
+  if(t.id==="garageBtn"){ S.ui.garage=!S.ui.garage; lsSet("ui",S.ui); applyGarage(); toast(S.ui.garage?"Garage mode on. Hold the button to change the text size.":"Garage mode off"); return; }
   if(t.id==="toParts"){ if(current) openPartsPicker(current.key); return; }
 },true);
 document.addEventListener("submit",e=>{
@@ -703,6 +689,8 @@ function viewSettings(){
       '<div class="pad col"><label class="tick"><input type="checkbox" id="fitOnly"'+(S.car.fitOnly?' checked':'')+'> Hide pages that don\'t apply to my car</label>'+
       '<p class="fine">Pages for other models (Turbo-only, 16V-only, pre-1985.5) are dimmed, or hidden if you tick the box. Changes save as you make them.</p></div></form>'+
     '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label>'+
+      '<label class="scalerow" for="setScale"><span>Garage mode text size <b id="setScaleVal">'+Math.round(gscale()*100)+'%</b></span><input type="range" id="setScale" min="'+GS_MIN*100+'" max="'+GS_MAX*100+'" step="5" value="'+Math.round(gscale()*100)+'"></label>'+
+      '<p class="fine">Tip: hold the garage mode button at the top to change the size from any page.</p>'+
       '<label class="tick">Colors <select id="setTheme" class="sel"><option value=""'+(!S.ui.theme?' selected':'')+'>Match my device</option><option value="light"'+(S.ui.theme==="light"?' selected':'')+'>Light</option><option value="dark"'+(S.ui.theme==="dark"?' selected':'')+'>Dark</option></select></label></div></div>'+
     '<div class="panel"><h3>Your data</h3><div class="pad col"><p class="fine">Save everything to a file, or restore from one.</p><div class="row-actions"><button class="btn" type="button" data-gogarage="backup">'+ICON.down+'Backup and restore</button><button class="btn" type="button" id="rerunSetup">Run first-time setup again</button></div></div></div>'+
     '</div>'+creditLine()+
@@ -930,6 +918,77 @@ document.addEventListener("submit",e=>{ const f=e.target.closest("[data-pricefor
   const p=S.parts.find(x=>x.id===f.dataset.priceform), ins=f.querySelectorAll("input");
   if(p){ p.price=ins[0].value===""?"":Math.max(0,Math.round(+ins[0].value*100)/100); p.qty=Math.max(1,parseInt(ins[1].value,10)||1); save("parts"); }
   editPrice=null; const y=window.scrollY; render(); window.scrollTo(0,y); });
+/* ---------- Breadcrumb links on a page: Shop Manual › chapter › group ---------- */
+function crumbLinks(it){
+  const b=(go,label)=>'<button type="button" class="crumbbtn" data-crumb="'+esc(go)+'">'+esc(label)+'</button>';
+  if(it.site) return b("site|","Site")+(it.group?'<span class="sep">›</span>'+b("site|"+it.group,it.group):'');
+  return b("manual|","Shop Manual")+'<span class="sep">›</span>'+b("manual|"+it.cat+"|",it.catName)+(it.group?'<span class="sep">›</span>'+b("manual|"+it.cat+"|"+it.group,it.group):'');
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-crumb]"); if(!t) return;
+  const [tab,a,b]=t.dataset.crumb.split("|"); const group=tab==="site"?a:b;
+  if(tab==="manual"&&a){ S.ui.cat=a; lsSet("ui",S.ui); }
+  current=null; backStack.length=0; $("#q").value="";
+  if(location.hash!=="#"+tab) location.hash="#"+tab; else render();
+  setTimeout(()=>{ const el=group?document.querySelector('[data-group="'+CSS.escape(group)+'"]'):null;
+    if(el){ const y=el.getBoundingClientRect().top+window.scrollY-130; window.scrollTo({top:Math.max(0,y)}); el.classList.add("flashp"); setTimeout(()=>el.classList.remove("flashp"),1800); const f=el.querySelector("button"); if(IS_TV&&f) f.focus({preventScroll:true}); }
+    else window.scrollTo(0,0); },30);
+},true);
+
+/* ---------- Garage-mode text size: hold the button, or use Settings ---------- */
+const GS_MIN=1, GS_MAX=2.2;
+const gscale=()=>Math.min(GS_MAX,Math.max(GS_MIN,+S.ui.gscale||1.4));
+function applyScale(){ document.documentElement.style.setProperty("--gs",gscale()); }
+let lpTimer=null, lpFired=false;
+function openSizePop(){
+  closeSizePop();
+  if(!S.ui.garage){ S.ui.garage=true; lsSet("ui",S.ui); applyGarage(); }
+  const o=document.createElement("div"); o.className="sizepop"; o.id="sizePop"; o.setAttribute("role","dialog"); o.setAttribute("aria-label","Garage mode text size");
+  o.innerHTML='<div class="sp-h"><b>Garage mode text size</b><span id="spVal">'+Math.round(gscale()*100)+'%</span></div>'+
+    '<div class="sp-r"><span class="a1">A</span><input type="range" id="spRange" min="'+GS_MIN*100+'" max="'+GS_MAX*100+'" step="5" value="'+Math.round(gscale()*100)+'" aria-label="Text size"><span class="a2">A</span></div>'+
+    '<div class="row-actions"><button class="btn small" type="button" id="spOff">Turn garage mode off</button><button class="btn small primary" type="button" id="spDone">Done</button></div>';
+  document.body.appendChild(o);
+  setTimeout(()=>{ const r=$("#spRange"); if(r) r.focus(); },30);
+}
+function closeSizePop(){ const o=$("#sizePop"); if(o) o.remove(); }
+function setScale(v){ S.ui.gscale=Math.round(v*100)/100; lsSet("ui",S.ui); applyScale(); const l=$("#spVal"); if(l) l.textContent=Math.round(gscale()*100)+"%"; const sv=$("#setScaleVal"); if(sv) sv.textContent=Math.round(gscale()*100)+"%"; }
+document.addEventListener("pointerdown",e=>{ const b=e.target.closest("#garageBtn"); if(!b) return; lpFired=false; clearTimeout(lpTimer); lpTimer=setTimeout(()=>{ lpFired=true; openSizePop(); try{navigator.vibrate&&navigator.vibrate(20)}catch(x){} },450); });
+["pointerup","pointercancel","pointerleave"].forEach(ev=>document.addEventListener(ev,e=>{ if(e.target.closest&&e.target.closest("#garageBtn")) clearTimeout(lpTimer); }));
+document.addEventListener("contextmenu",e=>{ if(e.target.closest("#garageBtn")) e.preventDefault(); });
+document.addEventListener("keydown",e=>{ if(e.target.id==="garageBtn"&&(e.key==="Enter"||e.key===" ")&&e.repeat){ e.preventDefault(); lpFired=true; if(!$("#sizePop")) openSizePop(); }
+  if($("#sizePop")&&e.key==="Escape"){ closeSizePop(); } },true);
+document.addEventListener("input",e=>{ if(e.target.id==="spRange"||e.target.id==="setScale") setScale(+e.target.value/100); });
+document.addEventListener("click",e=>{
+  if(e.target.closest("#spDone")){ closeSizePop(); return; }
+  if(e.target.closest("#spOff")){ S.ui.garage=false; lsSet("ui",S.ui); applyGarage(); closeSizePop(); toast("Garage mode off"); return; }
+  const pop=$("#sizePop"); if(pop&&!e.target.closest("#sizePop")&&!e.target.closest("#garageBtn")) closeSizePop();
+},true);
+
+/* ---------- Rearrangeable sections (Project and Garage) ---------- */
+let arranging=false;
+function arrangeBtn(){ return '<button class="btn small arrbtn'+(arranging?' primary':'')+'" type="button" id="arrToggle">'+(arranging?'Done':ICON.move+'Rearrange')+'</button>'; }
+function cells(key,list){
+  list=list.filter(c=>c[2]);
+  const ord=(S.ui.order&&S.ui.order[key])||[], pos=id=>{ const i=ord.indexOf(id); return i<0?999:i; };
+  const ids=list.map(c=>c[0]);
+  list=list.map((c,i)=>[c,i]).sort((a,b)=>(pos(a[0][0])-pos(b[0][0]))||(a[1]-b[1])).map(x=>x[0]);
+  return '<div class="cells'+(arranging?' arranging':'')+'" data-cells="'+key+'">'+list.map((c,i)=>'<div class="cell" data-cell="'+c[0]+'">'+
+    (arranging?'<div class="arrbar"><span class="grip" aria-hidden="true">⋮⋮</span><span class="nm">'+esc(c[1])+'</span>'+
+      '<button class="iconbtn" type="button" data-mv="'+key+'|'+c[0]+'|-1" aria-label="Move '+esc(c[1])+' up"'+(i===0?' disabled':'')+'>'+ICON.upA+'</button>'+
+      '<button class="iconbtn" type="button" data-mv="'+key+'|'+c[0]+'|1" aria-label="Move '+esc(c[1])+' down"'+(i===list.length-1?' disabled':'')+'>'+ICON.downA+'</button></div>':'')+
+    '<div class="cbody">'+c[2]+'</div></div>').join("")+'</div>';
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("#arrToggle,[data-mv]"); if(!t) return;
+  if(t.id==="arrToggle"){ arranging=!arranging; render(); if(arranging) toast("Use the arrows to move sections. Tap Done when finished."); return; }
+  const [key,id,d]=t.dataset.mv.split("|"); const box=document.querySelector('[data-cells="'+key+'"]'); if(!box) return;
+  const cur=[...box.querySelectorAll(":scope > .cell")].map(c=>c.dataset.cell); const i=cur.indexOf(id), j=i+(+d);
+  if(j<0||j>=cur.length) return; [cur[i],cur[j]]=[cur[j],cur[i]];
+  S.ui.order=S.ui.order||{}; const old=S.ui.order[key]||[]; S.ui.order[key]=cur.concat(old.filter(x=>!cur.includes(x))); lsSet("ui",S.ui);
+  const y=window.scrollY; render(); window.scrollTo(0,y); const b=document.querySelector('[data-mv="'+key+'|'+id+'|'+d+'"]'); if(b&&!b.disabled) b.focus({preventScroll:true}); else { const o=document.querySelector('[data-cell="'+id+'"] [data-mv]:not([disabled])'); if(o) o.focus({preventScroll:true}); }
+},true);
+window.addEventListener("hashchange",()=>{ arranging=false; });
+
 /* ---------- Navigation ---------- */
 let current=null; // {key, anchor} when reading a page
 const backStack=[];
@@ -1158,6 +1217,7 @@ Promise.all([
   if(IS_TV){ const c=document.querySelector(".chip,[data-open]"); if(c) c.focus(); }
 }).catch(()=>{ $("#main").innerHTML='<div class="empty"><strong>The manual didn\'t load</strong>Check your connection and reload. Once the app is installed, it works offline.</div>'; });
 initSync();
+applyScale();
 applyGarage();
 applyTheme();
 phLoadCounts().then(()=>{ if(loaded&&(currentTab()==="project"||currentTab()==="garage")&&!current) { const y=window.scrollY; render(); window.scrollTo(0,y); } });

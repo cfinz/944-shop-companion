@@ -70,7 +70,10 @@ def resolve(page_rel, href):
 for rel in sorted(files):
     if not is_page(rel) or rel in SKIP_PAGES:
         continue
-    raw = open(files[rel], "rb").read().decode("latin-1")
+    b = open(files[rel], "rb").read()
+    try: raw = b.decode("utf-8")
+    except UnicodeDecodeError: raw = b.decode("cp1252", errors="replace")
+    raw = re.sub("\ufffd(?= ?(19|20)\\d\\d)", "\u00a9", raw).replace("\ufffd", "")
     soup = BeautifulSoup(raw, "lxml")
     title = (soup.title.get_text(" ", strip=True) if soup.title else rel)
     body = soup.body or soup
@@ -154,6 +157,9 @@ for rel in sorted(files):
     html = re.sub(r"(\s*<p>\s*(</p>)?\s*){2,}", "<p></p>", html, flags=re.I)
     html = re.sub(r"\n\s*\n+", "\n", html).strip()
     text = re.sub(r"\s+", " ", BeautifulSoup(html, "lxml").get_text(" ")).strip()
+    fix = lambda x: re.sub("\ufffd(?= ?(19|20)\\d\\d)", "\u00a9", x).replace("\ufffd", "")
+    html, text, title = fix(html), fix(text), fix(title)
+    if heading: heading = fix(heading)
     pages[rel] = {"t": title, "h1": heading or title, "html": html, "text": text}
 
 # 2. copy used files

@@ -35,9 +35,9 @@ jobs:
           # Microsoft Store package. The Store signs it on submission. Identity values come from
           # Partner Center (Product identity page), set as repository variables.
           npx electron-builder --win appx --x64 --publish never -c.extraMetadata.version="$V" \
-            -c.appx.identityName="${{ vars.STORE_IDENTITY_NAME || '944ShopCompanion' }}" \
-            -c.appx.publisher="${{ vars.STORE_PUBLISHER || 'CN=944ShopCompanionDev' }}" \
-            -c.appx.publisherDisplayName="${{ vars.STORE_PUBLISHER_NAME || '944 Shop Companion' }}"
+            -c.appx.identityName="${{ vars.STORE_IDENTITY_NAME || 'CharlieMike.944ShopCompanion' }}" \
+            -c.appx.publisher="${{ vars.STORE_PUBLISHER || 'CN=4EB95AD5-EC46-450F-A8F5-5AE89EEA56D8' }}" \
+            -c.appx.publisherDisplayName="${{ vars.STORE_PUBLISHER_NAME || 'Charlie Mike' }}"
           ls -la dist
 
       - uses: actions/upload-artifact@v4

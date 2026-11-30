@@ -42,9 +42,9 @@
       "artifactName": "944-Shop-Companion-Setup.exe"
     },
     "appx": {
-      "identityName": "944ShopCompanion",
-      "publisher": "CN=944ShopCompanionDev",
-      "publisherDisplayName": "944 Shop Companion",
+      "identityName": "CharlieMike.944ShopCompanion",
+      "publisher": "CN=4EB95AD5-EC46-450F-A8F5-5AE89EEA56D8",
+      "publisherDisplayName": "Charlie Mike",
       "applicationId": "ShopCompanion",
       "displayName": "944 Shop Companion",
       "backgroundColor": "#c4161c",

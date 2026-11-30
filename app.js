@@ -709,6 +709,11 @@ function viewSettings(){
 }
 
 /* ---------- Jobs suggested for the car's mileage ---------- */
+// How much each job matters to the car's health. 3 = critical (the 944 engine is an interference design:
+// a failed timing belt bends valves), 2 = high, 1 = medium, 0 = low. "Due soon" drops one level.
+const IMPORTANCE={belts:3,beltchk:3,stud:3,rollers:3,wpump:3,oil:2,brakefl:2,coolant:2,plugs:1,inspect:1,trans:1,accbelt:1,air:0};
+const IMP_LABEL=["Low","Medium","High","Critical"];
+const IMP_WHY=["Routine upkeep; nothing breaks if it waits a little.","Keeps things running well; plan it soon.","Neglect causes real wear or unsafe brakes.","Failure can wreck the engine (bent valves) or leave you stranded."];
 const yrs=mo=>mo%12?mo+" months":mo===12?"year":(mo/12)+" years";
 function suggestions(){
   const M=+S.car.miles||0, out=[];
@@ -719,17 +724,18 @@ function suggestions(){
       if(M>=iv.mi){ why="Every "+num(iv.mi)+" mi"+(iv.mo?" or "+(iv.mo===12?"1 year":yrs(iv.mo)):"")+". Last due at "+num(Math.floor(M/iv.mi)*iv.mi)+" mi, and there's no record in your log."; rank=1; }
       else if(iv.mi-M<=5000){ why="First due at "+num(iv.mi)+" mi, in "+num(iv.mi-M)+" mi."; rank=2; }
     } else if(!iv.mi&&iv.mo){ why="Every "+yrs(iv.mo)+", whatever the mileage. No record in your log."; rank=1; }
-    if(why) out.push({s,why,rank});
+    if(why){ const imp=Math.max(0,(IMPORTANCE[s.id]!=null?IMPORTANCE[s.id]:1)-(rank===2?1:0)); out.push({s,why,rank,imp}); }
   });
-  return out.sort((a,b)=>a.rank-b.rank);
+  return out.sort((a,b)=>b.imp-a.imp||a.rank-b.rank);
 }
 function suggestPanel(){
   if(!S.car.miles) return '<div class="empty"><strong>Add your mileage to see suggested jobs</strong>Enter the odometer reading in <button class="linkchip" type="button" data-tab-go="settings">Settings</button> and the app lists the jobs Porsche\'s schedule calls for at that mileage.</div>';
   const L=suggestions();
   return '<div class="panel"><h3>Suggested at '+num(S.car.miles)+' mi<small>'+L.length+'</small></h3>'+
     '<p class="pad fine bb">From Porsche\'s maintenance schedule as set out in Clark\'s <button class="linkchip" type="button" data-open="shop-manual/maint-01.htm">Maintenance Schedule</button>, with Clark\'s advice on oil, belts and the water pump. Log a job in Garage › Service log and it leaves this list.</p>'+
+    '<p class="pad fine bb implegend"><span class="imp i3"><i></i>Critical</span> can wreck the engine or strand you · <span class="imp i2"><i></i>High</span> real wear or safety · <span class="imp i1"><i></i>Medium</span> plan it soon · <span class="imp i0"><i></i>Low</span> routine</p>'+
     (L.length?'<ul class="rows">'+L.map(x=>{ const inP=S.tasks.some(t=>t.text===x.s.name); const it=itemFor(x.s.k);
-      return '<li class="row svc '+(x.rank===0?'over':x.rank===1?'none':'soon')+'"><div class="main static"><span class="t">'+esc(x.s.name)+'</span><span class="s"><span>'+esc(x.why)+'</span></span>'+
+      return '<li class="row svc '+(x.rank===0?'over':x.rank===1?'none':'soon')+'"><div class="main static"><span class="t"><span class="imp i'+x.imp+'" title="'+esc(IMP_WHY[x.imp])+'"><i aria-hidden="true"></i>'+IMP_LABEL[x.imp]+'</span> '+esc(x.s.name)+'</span><span class="s"><span>'+esc(x.why)+'</span></span>'+
         '<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(it.title)+'</span></button></div>'+
         '<button class="btn small" type="button" data-sugadd="'+x.s.id+'"'+(inP?' disabled':'')+'>'+(inP?'In project':ICON.plus+'Add')+'</button></li>'; }).join("")+'</ul>'
       :'<p class="pad">Nothing is due at this mileage. Nice.</p>')+

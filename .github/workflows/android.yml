@@ -1,0 +1,60 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Bundle the web app into the APK
+        run: |
+          W=android/app/src/main/assets/www
+          rm -rf "$W" && mkdir -p "$W"
+          cp index.html app.js app.css manifest.webmanifest "$W"/
+          cp -r data fonts icons "$W"/
+          # photos and diagrams; parts catalog PDFs open from the live site instead
+          rsync -a --exclude='*.pdf' --exclude='*.PDF' content "$W"/
+          du -sh "$W"
+
+      - name: Build APK
+        run: gradle -p android assembleDebug --no-daemon
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/944-shop-companion.apk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 944-shop-companion-apk
+          path: out/944-shop-companion.apk
+
+      - name: Publish to the "android-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Android app (latest build)
+          prerelease: true
+          files: out/944-shop-companion.apk
+          body: |
+            Latest Android build of 944 Shop Companion, built from ${{ github.sha }}.
+            Install on a phone, tablet, Android TV, Google TV or Fire TV by downloading the .apk and allowing installs from your browser or file manager.
+            Content © Clark Fletcher / Clark's Garage, used with permission.

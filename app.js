@@ -5,6 +5,11 @@
 "use strict";
 const LIVE = "https://clarks-garage.com/";
 const IN_ARTIFACT = !!(window.claude && window.claude.use); // Claude artifact preview: some large files are served from the live site
+const IN_APP = /944ShopApp/.test(navigator.userAgent);   // the Android app (phone, tablet or TV)
+const IS_TV = /944ShopTV/.test(navigator.userAgent);
+const PDF_BASE = (IN_ARTIFACT || IN_APP) ? LIVE : "content/"; // PDFs open in the browser from the live site there
+if (IN_APP) document.documentElement.classList.add("android");
+if (IS_TV) document.documentElement.classList.add("tv");
 
 /* ---------- Shop manual table of contents (mirrors the site's index page) ---------- */
 const SM = [
@@ -178,7 +183,7 @@ function rowHTML(it,opts){
   else if(it.kind==="live") sub.push('<span class="badge">Online only</span>');
   if(!f.ok) sub.push('<span class="badge">Not for your car</span>');
   return '<li class="row'+(f.ok?'':' dim')+'">'+
-    (it.kind==="file"?'<a class="main" href="'+esc((IN_ARTIFACT?LIVE:"content/")+it.key)+'" target="_blank" rel="noopener" data-visit="'+esc(it.key)+'" style="text-decoration:none">':'<button class="main" type="button" '+openTarget(it)+'>')+'<span class="t">'+(opts.hl?hl(title,opts.hl):esc(title))+'</span>'+(sub.length?'<span class="s">'+sub.join("")+'</span>':'')+(opts.snip?'<span class="snip">'+opts.snip+'</span>':'')+(it.kind==="file"?'</a>':'</button>')+
+    (it.kind==="file"?'<a class="main" href="'+esc(PDF_BASE+it.key)+'" target="_blank" rel="noopener" data-visit="'+esc(it.key)+'" style="text-decoration:none">':'<button class="main" type="button" '+openTarget(it)+'>')+'<span class="t">'+(opts.hl?hl(title,opts.hl):esc(title))+'</span>'+(sub.length?'<span class="s">'+sub.join("")+'</span>':'')+(opts.snip?'<span class="snip">'+opts.snip+'</span>':'')+(it.kind==="file"?'</a>':'</button>')+
     '<button class="iconbtn'+(isFav(it.key)?' on':'')+'" type="button" data-fav="'+esc(it.key)+'" aria-label="'+(isFav(it.key)?'Remove from':'Add to')+' saved" aria-pressed="'+isFav(it.key)+'">'+ICON.star+'</button>'+
   '</li>';
 }
@@ -346,7 +351,7 @@ function softRender(k){
 }
 function openPage(key,anchor){
   const it=itemFor(key);
-  if(it.kind==="file"){ window.open((IN_ARTIFACT?LIVE:"content/")+key,"_blank","noopener"); visit(key); return; }
+  if(it.kind==="file"){ window.open(PDF_BASE+key,"_blank","noopener"); visit(key); return; }
   if(current&&current.key===key&&anchor){ scrollToAnchor(anchor); return; }
   backStack.push({key:current?current.key:null,anchor:current?current.anchor:null,y:window.scrollY,q:$("#q").value});
   current={key,anchor:anchor||null};
@@ -363,13 +368,14 @@ function goBack(fromPop){
   render(); window.scrollTo(0,prev.y||0);
   if(!fromPop){ try{ history.back(); }catch(e){} }
 }
-window.addEventListener("popstate",()=>{ if(backStack.length) goBack(true); });
+window.addEventListener("popstate",()=>{ const z=document.querySelector(".zoom"); if(z) z.remove(); if(backStack.length) goBack(true); });
 function scrollToAnchor(a){
   const el=document.getElementById("a-"+a)||document.getElementById(a);
   if(el){ const y=el.getBoundingClientRect().top+window.scrollY-130; window.scrollTo({top:y}); }
 }
 function wireReader(){
   const key=current.key;
+  if(IS_TV) document.querySelectorAll("#doc img").forEach(img=>{ img.tabIndex=0; });
   document.querySelectorAll("#doc img").forEach(img=>img.addEventListener("error",()=>{
     const src=img.getAttribute("src")||"";
     if(src.startsWith("content/")) img.src=LIVE+src.slice(8); // fall back to the live site if a local copy is missing
@@ -425,7 +431,10 @@ document.addEventListener("change",e=>{
   if(e.target.id==="carModel"){ S.car.model=e.target.value; save("car"); render(); }
   if(e.target.id==="fitOnly"){ S.car.fitOnly=e.target.checked; save("car"); render(); }
 });
-document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ const z=$(".zoom"); if(z) z.remove(); } });
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){ const z=$(".zoom"); if(z) z.remove(); }
+  if(e.key==="Enter" && e.target.matches && e.target.matches("#doc img")){ zoom(e.target.src,e.target.alt); }
+});
 let qt; $("#q").addEventListener("input",()=>{ clearTimeout(qt); qt=setTimeout(()=>{ current=null; backStack.length=0; render(); window.scrollTo({top:0}); },150) });
 $("#qclear").onclick=()=>{ $("#q").value=""; render(); $("#q").focus(); };
 window.addEventListener("hashchange",()=>{ S.ui.tab=currentTab(); lsSet("ui",S.ui); current=null; backStack.length=0; $("#q").value=""; render(); window.scrollTo({top:0}); });
@@ -441,9 +450,10 @@ Promise.all([
   PAGES=p; FILES=new Set(f); buildIndex(); loaded=true;
   $("#q").placeholder="Search "+Object.keys(PAGES).length+" pages, codes, notes";
   render();
+  if(IS_TV){ const c=document.querySelector(".chip,[data-open]"); if(c) c.focus(); }
 }).catch(()=>{ $("#main").innerHTML='<div class="empty"><strong>The manual didn\'t load</strong>Check your connection and reload. Once the app is installed, it works offline.</div>'; });
 initSync();
-if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost") && !window.claude){
+if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost") && !window.claude && !IN_APP){
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 })();

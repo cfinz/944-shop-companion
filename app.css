@@ -179,3 +179,12 @@ details.help p{margin:0;max-width:65ch}
 mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
 .loading{padding:40px 0;text-align:center;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Android TV / Google TV / Fire TV: remote-control navigation */
+.tv body{font-size:18px}
+.tv :focus{outline:4px solid var(--accent)!important;outline-offset:2px;border-radius:8px}
+.tv .row:focus-within,.tv .task:focus-within{background:var(--accent-soft)}
+.tv article.doc{font-size:20px}
+.tv article.doc a:focus{background:var(--accent-soft)}
+.tv .chip:focus{transform:scale(1.05)}
+.tv nav.tabs a:focus{color:var(--accent)}

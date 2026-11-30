@@ -4,6 +4,7 @@
 (function(){
 "use strict";
 const LIVE = "https://clarks-garage.com/";
+const IN_ARTIFACT = !!(window.claude && window.claude.use); // Claude artifact preview: some large files are served from the live site
 
 /* ---------- Shop manual table of contents (mirrors the site's index page) ---------- */
 const SM = [
@@ -177,7 +178,7 @@ function rowHTML(it,opts){
   else if(it.kind==="live") sub.push('<span class="badge">Online only</span>');
   if(!f.ok) sub.push('<span class="badge">Not for your car</span>');
   return '<li class="row'+(f.ok?'':' dim')+'">'+
-    (it.kind==="file"?'<a class="main" href="content/'+esc(it.key)+'" target="_blank" rel="noopener" data-visit="'+esc(it.key)+'" style="text-decoration:none">':'<button class="main" type="button" '+openTarget(it)+'>')+'<span class="t">'+(opts.hl?hl(title,opts.hl):esc(title))+'</span>'+(sub.length?'<span class="s">'+sub.join("")+'</span>':'')+(opts.snip?'<span class="snip">'+opts.snip+'</span>':'')+(it.kind==="file"?'</a>':'</button>')+
+    (it.kind==="file"?'<a class="main" href="'+esc((IN_ARTIFACT?LIVE:"content/")+it.key)+'" target="_blank" rel="noopener" data-visit="'+esc(it.key)+'" style="text-decoration:none">':'<button class="main" type="button" '+openTarget(it)+'>')+'<span class="t">'+(opts.hl?hl(title,opts.hl):esc(title))+'</span>'+(sub.length?'<span class="s">'+sub.join("")+'</span>':'')+(opts.snip?'<span class="snip">'+opts.snip+'</span>':'')+(it.kind==="file"?'</a>':'</button>')+
     '<button class="iconbtn'+(isFav(it.key)?' on':'')+'" type="button" data-fav="'+esc(it.key)+'" aria-label="'+(isFav(it.key)?'Remove from':'Add to')+' saved" aria-pressed="'+isFav(it.key)+'">'+ICON.star+'</button>'+
   '</li>';
 }
@@ -345,7 +346,7 @@ function softRender(k){
 }
 function openPage(key,anchor){
   const it=itemFor(key);
-  if(it.kind==="file"){ window.open("content/"+key,"_blank","noopener"); visit(key); return; }
+  if(it.kind==="file"){ window.open((IN_ARTIFACT?LIVE:"content/")+key,"_blank","noopener"); visit(key); return; }
   if(current&&current.key===key&&anchor){ scrollToAnchor(anchor); return; }
   backStack.push({key:current?current.key:null,anchor:current?current.anchor:null,y:window.scrollY,q:$("#q").value});
   current={key,anchor:anchor||null};
@@ -369,6 +370,10 @@ function scrollToAnchor(a){
 }
 function wireReader(){
   const key=current.key;
+  document.querySelectorAll("#doc img").forEach(img=>img.addEventListener("error",()=>{
+    const src=img.getAttribute("src")||"";
+    if(src.startsWith("content/")) img.src=LIVE+src.slice(8); // fall back to the live site if a local copy is missing
+  },{once:true}));
   const ta=$("#noteText"); if(!ta) return;
   ta.value=S.notes[key]||"";
   let nt;

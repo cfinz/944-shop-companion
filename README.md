@@ -35,6 +35,9 @@ garage, even with no signal.
 - **Job costs**: add a cost to any project job. The Project card shows money spent on finished jobs,
   estimates for open ones, and money-pit achievements (with a photo) at $25, $100, $500, $1k, $5k, $10k.
 - **Light / dark** switch at the top, or match the device.
+- **Parts for a job**: “Add part” on a page (or “Parts” on a job) lists the parts Clark gives for that
+  procedure, with part numbers, to tick and add to the parts list.
+- **Work progress photos**: before, during and after photos for each job, shown on its page.
 - **Suggested jobs** on the Project tab, from Porsche's maintenance schedule (as given in Clark's
   Maintenance Schedule) for the car's mileage, checked against the service log.
 - Tap any photo or diagram to open it full screen: pinch or double-tap to zoom, drag to move. On TV,

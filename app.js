@@ -248,7 +248,7 @@ function viewProject(){
   const taskRow=t=>{const it=t.k&&itemFor(t.k);return '<li class="task'+(t.done?' done':'')+'">'+
     '<button class="check" type="button" role="checkbox" aria-checked="'+!!t.done+'" data-toggle="'+esc(t.id)+'" aria-label="Mark done"><span></span></button>'+
     '<div class="body"><span class="t">'+esc(t.text)+'</span>'+(it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+(t.done&&t.doneAt?'<span style="font-size:12px;color:var(--muted)">Done '+esc(new Date(t.doneAt).toLocaleDateString())+'</span>':'')+
-    costChip(t)+((phCounts.get("t:"+t.id)||openTaskPh.has(t.id))?stripHTML("t:"+t.id):'')+'</div>'+
+    '<span class="chiprow">'+costChip(t)+(t.k&&PAGES[t.k]?'<button class="costchip" type="button" data-tparts="'+esc(t.k)+'">'+ICON.cart+'Parts</button>':'')+'</span>'+((phCounts.get("t:"+t.id)||openTaskPh.has(t.id))?stripHTML("t:"+t.id):'')+'</div>'+
     '<button class="iconbtn'+(phCounts.get("t:"+t.id)?' on':'')+'" type="button" data-tph="'+esc(t.id)+'" aria-label="Photos for this job">'+ICON.cam+'</button>'+
     '<button class="iconbtn" type="button" data-del="'+esc(t.id)+'" aria-label="Delete job">'+ICON.x+'</button></li>'};
   const jm=jobMoney(), nextAch=ACH.find(a=>!S.ach[a.amt]);
@@ -261,8 +261,8 @@ function viewProject(){
     '</div>'+
     '<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+
     '<div class="groups">'+
-      suggestPanel()+
       '<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'+
+      suggestPanel()+
       (closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')+
       achPanel()+
       (starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')+
@@ -328,11 +328,12 @@ function viewReader(key,anchor){
       '<button class="btn small'+(isFav(key)?' on':'')+'" type="button" data-fav="'+esc(key)+'" aria-pressed="'+isFav(key)+'">'+ICON.star+(isFav(key)?'Saved':'Save')+'</button>'+
       '<button class="btn small" type="button" id="toProject"'+(inTasks?' disabled':'')+'>'+ICON.plus+(inTasks?'In project':'Add to project')+'</button>'+
       '<button class="btn small" type="button" id="toNotes">'+ICON.note+'My notes'+((S.notes[key]||"").trim()?' •':'')+'</button>'+
+      '<button class="btn small" type="button" id="toWork">'+ICON.cam+'Work progress'+(wpCount(key)?' ('+wpCount(key)+')':'')+'</button>'+
       '<button class="btn small" type="button" id="toParts">'+ICON.cart+'Add part'+(S.parts.some(p=>p.k===key)?' ('+S.parts.filter(p=>p.k===key).length+')':'')+'</button>'+
     '</div>'+
     '<article class="doc" id="doc">'+pg.html+'</article>'+
     '<div class="notes" id="notesBox"><label class="lbl" for="noteText">My notes <span class="saved" id="noteSaved"></span></label>'+
-    '<textarea id="noteText" placeholder="Torque specs, part numbers, what you found on your car…"></textarea>'+stripHTML("p:"+key,"My photos")+'</div>'+
+    '<textarea id="noteText" placeholder="Torque specs, part numbers, what you found on your car…"></textarea>'+'</div>'+wpSection(key)+
     '<p class="src">From <a href="'+esc(LIVE+key)+'" target="_blank" rel="noopener">clarks-garage.com/'+esc(key)+'</a>. © Clark Fletcher / Clark\'s Garage, used with permission.'+(last?' You last opened this '+esc(ago(last.at))+'.':'')+'</p>'+
   '</section>';
 }
@@ -473,7 +474,8 @@ function viewParts(){
   const row=p=>{ const it=p.k&&itemFor(p.k); return '<li class="task'+(p.bought?' done':'')+'">'+
     '<button class="check" type="button" role="checkbox" aria-checked="'+!!p.bought+'" data-pbought="'+esc(p.id)+'" aria-label="Bought"><span></span></button>'+
     '<div class="body"><span class="t">'+esc(p.name)+'</span><span class="s">'+(p.pn?'<span class="code">'+esc(p.pn)+'</span>':'')+
-      '<span>'+(+p.qty>1?esc(p.qty)+' × ':'')+(p.price!==""&&p.price!=null?money(+p.price):'No price')+(+p.qty>1&&p.price?' = '+money(cost(p)):'')+'</span></span>'+
+      (editPrice===p.id?'</span><form class="costedit" data-priceform="'+esc(p.id)+'"><span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="'+(p.price!==""&&p.price!=null?esc(p.price):"")+'" placeholder="Price each" aria-label="Price each"><span>×</span><input class="qty" type="number" inputmode="numeric" min="1" step="1" value="'+esc(p.qty||1)+'" aria-label="Quantity"><button class="btn small primary" type="submit">Save</button></form>':
+      '<button class="costchip'+(p.price!==""&&p.price!=null?' has':'')+'" type="button" data-pprice="'+esc(p.id)+'">'+(+p.qty>1?esc(p.qty)+' × ':'')+(p.price!==""&&p.price!=null?money(+p.price):'+ Add price')+(+p.qty>1&&p.price?' = '+money(cost(p)):'')+'</button></span>')+
       (it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+'</div>'+
     '<button class="iconbtn" type="button" data-pdel="'+esc(p.id)+'" aria-label="Delete part">'+ICON.x+'</button></li>'; };
   const need=P.filter(p=>!p.bought), got=P.filter(p=>p.bought);
@@ -635,7 +637,7 @@ document.addEventListener("click",e=>{
   if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
   if(t.id==="bkSave"){ saveBackup(); return; }
   if(t.id==="garageBtn"){ S.ui.garage=!S.ui.garage; lsSet("ui",S.ui); applyGarage(); toast(S.ui.garage?"Garage mode on: bigger text, and the screen stays on":"Garage mode off"); return; }
-  if(t.id==="toParts"){ pendingPartPage=current&&current.key; goGarage("parts"); setTimeout(()=>{ const n=$("#pName"); if(n){ n.scrollIntoView({block:"center"}); n.focus(); } },60); return; }
+  if(t.id==="toParts"){ if(current) openPartsPicker(current.key); return; }
 },true);
 document.addEventListener("submit",e=>{
   if(e.target.id==="addPart"){ e.preventDefault(); const name=$("#pName").value.trim(); if(!name) return;
@@ -766,7 +768,7 @@ const jobCost=t=>+t.cost||0;
 function jobMoney(){ let spent=0,pending=0; S.tasks.forEach(t=>{ if(t.done) spent+=jobCost(t); else pending+=jobCost(t); }); return {spent,pending}; }
 let editCost=null, achShowing=false;
 function costChip(t){
-  if(editCost===t.id) return '<form class="costedit" data-costform="'+esc(t.id)+'"><span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="'+(t.cost!=null&&t.cost!==""?esc(t.cost):"")+'" placeholder="'+(t.done?'What it cost':'Estimate')+'" aria-label="Cost of this job"><button class="btn small primary" type="submit">Save</button></form>';
+  if(editCost===t.id) return '<form class="costedit" data-costform="'+esc(t.id)+'"><span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="'+(t.cost!=null&&t.cost!==""?esc(t.cost):"")+'" placeholder="'+(typicalCost(t)?(t.done?'Typical $':'Avg. $')+typicalCost(t):(t.done?'What it cost':'Estimate'))+'" aria-label="Cost of this job"><button class="btn small primary" type="submit">Save</button>'+(typicalCost(t)?'<span class="fine wide">Typical DIY parts cost for this job. Yours will vary.</span>':'')+'</form>';
   return '<button class="costchip'+(t.cost?' has':'')+'" type="button" data-cost="'+esc(t.id)+'">'+(t.cost?money(+t.cost)+(t.done?'':' est.'):'+ Add cost')+'</button>';
 }
 function achPanel(){
@@ -819,6 +821,104 @@ function applyTheme(){
 }
 document.addEventListener("click",e=>{ if(!e.target.closest("#themeBtn")) return; S.ui.theme=effTheme()==="dark"?"light":"dark"; lsSet("ui",S.ui); applyTheme(); },true);
 
+/* ---------- Typical job costs (rough DIY parts prices in USD, a guide only) ---------- */
+const TYPICAL={
+ "eng-05":350,"eng-06":350,"cool-07":250,"cam-03":60,"cam-01":120,"lube-09":40,"lube-01":40,"cool-02":50,"eng-11":250,"eng-12":250,
+ "eng-17":60,"ign-01":80,"eng-18":30,"fuel-03":30,"brake-01":25,"brake-02":250,"brake-04":200,"brake-06":180,"clutch-02":90,"clutch-04":110,
+ "clutch-01":900,"trans-06":60,"susp-10":400,"susp-14":60,"susp-01":150,"susp-02":400,"susp-03":250,"susp-08":120,"susp-09":200,"susp-11":200,
+ "body-06":50,"body-22":15,"body-19":70,"body-23":60,"af-01":25,"fuel-10":200,"fuel-02":300,"fuel-07":120,"fuel-18":80,"steer-02":250,
+ "elect-01":250,"elect-02":200,"lube-06":60,"lube-08":40,"cyl-02":300,"cool-04":300,"cool-08":40,"hvac-03":150,"lube-07":350,"cam-04":250
+};
+function typicalCost(t){ if(!t||!t.k) return null; const m=t.k.match(/([a-z]+-\d+)\.htm$/); return m&&TYPICAL[m[1]]||null; }
+
+/* ---------- Parts Clark lists on a page (from the page's parts tables) ---------- */
+const PNRE=/\b(?:9\d\d|999|000|900)[ .-]?\d{3}[ .-]?\d{3}[ .-]?\d{2}\b/;
+const pageParts={};
+const PARTS_ALSO={"shop-manual/eng-05.htm":"shop-manual/eng-04.htm","shop-manual/eng-06.htm":"shop-manual/eng-04.htm","shop-manual/eng-10.htm":"shop-manual/eng-04.htm","shop-manual/cyl-01.htm":"shop-manual/cyl-02.htm","shop-manual/lube-09.htm":"shop-manual/lube-01.htm"};
+function partsFor(key){
+  if(pageParts[key]) return pageParts[key];
+  if(PARTS_ALSO[key]){ const own=partsOn(key), pns=new Set(own.map(p=>p.pn)); return pageParts[key]=own.concat(partsOn(PARTS_ALSO[key]).filter(p=>!pns.has(p.pn))); }
+  return pageParts[key]=partsOn(key);
+}
+const partsOnCache={};
+function partsOn(key){
+  if(partsOnCache[key]) return partsOnCache[key];
+  const pg=PAGES[key], out=[]; if(!pg||!PNRE.test(pg.text)) return partsOnCache[key]=out;
+  const root=new DOMParser().parseFromString('<div id="r">'+pg.html+'</div>',"text/html").getElementById("r"), seen=new Set();
+  root.querySelectorAll("tr").forEach(tr=>{
+    if(tr.querySelector("tr")) return;
+    const cells=[...tr.children].map(td=>td.textContent.replace(/\s+/g," ").trim()).filter(Boolean);
+    const full=cells.join(" · "); if(full.length>200) return;
+    const pnCell=cells.find(c=>PNRE.test(c)); if(!pnCell) return;
+    const pn=pnCell.match(PNRE)[0].replace(/[.-]/g," ");
+    if(seen.has(pn)) return; seen.add(pn);
+    const isMeta=c=>c===pnCell||/^\$/.test(c)||/^\d+\*?$/.test(c)||/^(ALL|All|N\/A)$/.test(c)||/^((19)?\d\d(\.\d)?\s*[-–]\s*(19)?\d\d(\.\d)?|(19)?\d\d)$/.test(c)||/^(9\d\d|924|944|928|951|968)\b/.test(c)||/^M\d\d[.\d]/.test(c)||PNRE.test(c);
+    let name=cells.find(c=>!isMeta(c)&&/[a-z]{3}/i.test(c))||"";
+    name=name.replace(PNRE,"").replace(/\s*[-–(]\s*$/,"").trim();
+    const pm=full.match(/\$\s?(\d+(?:\.\d\d)?)/);
+    const fit=cells.filter(c=>c!==pnCell&&c!==name&&!/^\$/.test(c)).join(" · ");
+    out.push({pn,name:name||"Part",fit,price:pm?+pm[1]:null});
+  });
+  return partsOnCache[key]=out;
+}
+function openPartsPicker(key){
+  const list=partsFor(key);
+  if(!list.length){ pendingPartPage=key; goGarage("parts"); setTimeout(()=>{ const n=$("#pName"); if(n){ n.scrollIntoView({block:"center"}); n.focus(); } toast("Clark doesn't list parts for this job. Add them here."); },60); return; }
+  const it=itemFor(key);
+  const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Parts for this job");
+  o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Parts Clark lists for</p><h3>'+esc(fullTitle(it))+'</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
+    '<p class="fine">Tick the parts you need. Rows cover different years and models, so pick the ones for your '+esc(carLabel())+'. Prices are shown where Clark gave one.</p>'+
+    '<label class="tick allrow"><input type="checkbox" id="ppAll"> Select all ('+list.length+')</label>'+
+    '<ul class="pplist">'+list.map((p,i)=>'<li><label class="tick"><input type="checkbox" data-pp="'+i+'"><span class="pp"><span class="t">'+esc(p.name)+'</span><span class="s"><span class="code">'+esc(p.pn)+'</span>'+(p.price!=null?'<b>'+money(p.price)+'</b>':'<span>Price unknown</span>')+'</span>'+(p.fit?'<span class="fine">'+esc(p.fit)+'</span>':'')+'</span></label></li>').join("")+'</ul>'+
+    '<div class="row-actions sfoot"><button class="btn primary" type="button" id="ppAdd" disabled>Add to parts list</button><button class="btn" type="button" id="ppOther">Add a different part</button></div></div>';
+  document.body.appendChild(o); document.body.style.overflow="hidden";
+  const close=()=>{ o.remove(); document.body.style.overflow=""; };
+  const boxes=()=>[...o.querySelectorAll("[data-pp]")];
+  const upd=()=>{ const n=boxes().filter(b=>b.checked).length; const b=o.querySelector("#ppAdd"); b.disabled=!n; b.textContent=n?"Add "+n+" part"+(n===1?"":"s")+" to list":"Add to parts list"; o.querySelector("#ppAll").checked=n===list.length; };
+  o.addEventListener("change",e=>{ if(e.target.id==="ppAll") boxes().forEach(b=>b.checked=e.target.checked); upd(); });
+  o.addEventListener("click",e=>{
+    if(e.target===o||e.target.closest("[data-sclose]")){ close(); return; }
+    if(e.target.closest("#ppOther")){ close(); pendingPartPage=key; goGarage("parts"); setTimeout(()=>{ const n=$("#pName"); if(n) n.focus(); },60); return; }
+    if(e.target.closest("#ppAdd")){ const pick=boxes().filter(b=>b.checked).map(b=>list[+b.dataset.pp]); let n=0;
+      pick.forEach(p=>{ if(S.parts.some(x=>x.pn===p.pn&&x.k===key)) return; S.parts.push({id:uidMake(),name:p.name.slice(0,120),pn:p.pn,price:p.price!=null?p.price:"",qty:1,bought:false,k:key,at:Date.now()}); n++; });
+      save("parts"); close(); const y=window.scrollY; render(); window.scrollTo(0,y); toast(n?n+" part"+(n===1?"":"s")+" added to your list":"Those are already on your list"); }
+  });
+  o.addEventListener("keydown",e=>{ if(e.key==="Escape"||(IS_TV&&e.key==="Backspace")){ e.preventDefault(); close(); } });
+  setTimeout(()=>{ const f=o.querySelector("[data-pp]"); if(f) f.focus({preventScroll:true}); },50);
+}
+
+/* ---------- Work progress photos: before, during, after ---------- */
+const STAGES=[["before","Before"],["during","During"],["after","After"]];
+function wpCount(key){ let n=0; STAGES.forEach(([s])=>n+=phCounts.get("wp:"+key+":"+s)||0); return n; }
+function wpSection(key){
+  return '<div class="wpbox" id="wpBox"><div class="lbl">'+ICON.cam+' Work progress photos</div><div class="wpgrid">'+
+    STAGES.map(([s,n])=>stripHTML("wp:"+key+":"+s,n)).join("")+'</div>'+
+    ((phCounts.get("p:"+key)||0)?stripHTML("p:"+key,"Other photos"):'')+'</div>';
+}
+function openWork(key){
+  const it=itemFor(key);
+  const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Work progress photos");
+  o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Work progress</p><h3>'+esc(fullTitle(it))+'</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
+    '<p class="fine">Take or add photos for each stage. They stay with this job, below your notes on the page.</p>'+
+    '<div class="wpgrid">'+STAGES.map(([s,n])=>stripHTML("wp:"+key+":"+s,n)).join("")+'</div>'+
+    '<div class="row-actions sfoot"><button class="btn primary" type="button" data-sclose>Done</button></div></div>';
+  document.body.appendChild(o); document.body.style.overflow="hidden"; fillStrips();
+  const close=()=>{ o.remove(); document.body.style.overflow=""; const y=window.scrollY; render(); window.scrollTo(0,y); };
+  o.addEventListener("click",e=>{ if(e.target===o||e.target.closest("[data-sclose]")) close(); });
+  o.addEventListener("keydown",e=>{ if(e.key==="Escape"||(IS_TV&&e.key==="Backspace")){ e.preventDefault(); close(); } });
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("#toWork,[data-tparts]"); if(!t) return;
+  if(t.id==="toWork"&&current){ openWork(current.key); return; }
+  if(t.dataset.tparts){ openPartsPicker(t.dataset.tparts); return; }
+},true);
+
+let editPrice=null;
+document.addEventListener("click",e=>{ const t=e.target.closest("[data-pprice]"); if(!t) return; editPrice=t.dataset.pprice; const y=window.scrollY; render(); window.scrollTo(0,y); const i=document.querySelector('[data-priceform] input'); if(i) i.focus(); },true);
+document.addEventListener("submit",e=>{ const f=e.target.closest("[data-priceform]"); if(!f) return; e.preventDefault();
+  const p=S.parts.find(x=>x.id===f.dataset.priceform), ins=f.querySelectorAll("input");
+  if(p){ p.price=ins[0].value===""?"":Math.max(0,Math.round(+ins[0].value*100)/100); p.qty=Math.max(1,parseInt(ins[1].value,10)||1); save("parts"); }
+  editPrice=null; const y=window.scrollY; render(); window.scrollTo(0,y); });
 /* ---------- Navigation ---------- */
 let current=null; // {key, anchor} when reading a page
 const backStack=[];

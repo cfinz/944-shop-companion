@@ -25,9 +25,13 @@ open(os.path.join(R, "index.html"), "w").write(f"""<!doctype html>
 {body}</body>
 </html>
 """)
+# The artifact has no service worker, so add a content hash to bust stale browser caches between versions.
+import hashlib
+def ver(f): return hashlib.sha1(open(os.path.join(R, f), "rb").read()).hexdigest()[:10]
+abody = body.replace('src="app.js"', f'src="app.js?v={ver("app.js")}"')
 open(os.path.join(R, "artifact.html"), "w").write(f"""<title>944 Shop Companion</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 {FONTS}
-<link rel="stylesheet" href="app.css">
-{body}""")
+<link rel="stylesheet" href="app.css?v={ver("app.css")}">
+{abody}""")
 print("wrote index.html, artifact.html")

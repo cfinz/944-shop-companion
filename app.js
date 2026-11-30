@@ -767,8 +767,19 @@ function openNameColor(){
   /* Name preview on mouse hover only. On iPhone, changing the page during a tap's hover makes the tap a hover and swallows the click. */
   o.addEventListener("pointerover",e=>{ if(e.pointerType!=="mouse") return; const b=e.target.closest("[data-nc]"); if(b&&b.title) $("#ncName").textContent=b.title; });
   o.addEventListener("focusin",e=>{ const b=e.target.closest("[data-nc]"); if(b&&b.title&&e.target.matches(":focus-visible")) $("#ncName").textContent=b.title; });
+  const pick=b=>{ const c=b.dataset.nc;
+    o.querySelectorAll("[data-nc]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.nc===c&&x.closest(".ncgrid")?"true":"false"));
+    $("#ncName").textContent=colorName(c);
+    S.car.nameColor=c; save("car"); applyNameColor(); close();
+    try{ const y=window.scrollY; render(); window.scrollTo(0,y); }catch(err){}
+    toast("Name color: "+colorName(c)); };
+  /* Pick on touch release as well as click: some phone web views swallow the click on a tap. */
+  let down=null, picked=0;
+  o.addEventListener("pointerdown",e=>{ down=e.pointerType==="mouse"?null:{x:e.clientX,y:e.clientY,b:e.target.closest("[data-nc]")}; });
+  o.addEventListener("pointerup",e=>{ const d=down; down=null; if(!d||!d.b) return; if(Math.abs(e.clientX-d.x)>12||Math.abs(e.clientY-d.y)>12) return;
+    if(e.target.closest("[data-nc]")!==d.b) return; picked=Date.now(); e.preventDefault(); pick(d.b); });
   o.addEventListener("click",e=>{ const b=e.target.closest("[data-nc]");
-    if(b){ S.car.nameColor=b.dataset.nc; save("car"); applyNameColor(); const y=window.scrollY; render(); window.scrollTo(0,y); close(); toast("Name color: "+colorName(b.dataset.nc)); return; }
+    if(b){ if(Date.now()-picked>800) pick(b); return; }
     if(e.target===o||e.target.closest("[data-sclose]")) close(); });
   o.addEventListener("keydown",e=>{ if(e.key==="Escape") close(); });
   const f=o.querySelector('[aria-pressed="true"]')||o.querySelector("[data-nc]"); f.focus();

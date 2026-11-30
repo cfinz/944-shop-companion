@@ -335,6 +335,7 @@ function render(){
   document.querySelectorAll("nav.tabs a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===tab&&!q&&!current?"page":"false"));
   $("#qclear").hidden=!q;
   $("#carchip").textContent=carLabel();
+  const bn=$("#buildName"); if(bn && document.activeElement!==bn) bn.value=S.car.name||"";
   let html;
   if(!loaded) html='<div class="loading">Loading the shop manual…</div>';
   else if(current) html=viewReader(current.key,current.anchor);
@@ -522,11 +523,12 @@ document.addEventListener("submit",e=>{
 document.addEventListener("change",e=>{
   if(e.target.id==="carYear"){ S.car.year=+e.target.value; save("car"); render(); }
   if(e.target.id==="carModel"){ S.car.model=e.target.value; save("car"); render(); }
+  if(e.target.id==="buildName"){ S.car.name=e.target.value.trim().slice(0,60); e.target.value=S.car.name; save("car"); }
   if(e.target.id==="fitOnly"){ S.car.fitOnly=e.target.checked; save("car"); render(); }
 });
 document.addEventListener("keydown",e=>{
   if(viewer){ if(viewerKey(e)) e.preventDefault(); return; }
-  if(e.key==="Escape"&&viewer) closeViewer();
+  if(e.target.id==="buildName" && (e.key==="Enter"||e.key==="Escape")){ if(e.key==="Escape") e.target.value=S.car.name||""; e.target.blur(); return; }
   if(e.key==="Enter" && e.target.matches && e.target.matches("#doc img")){ zoom(e.target.src,e.target.alt); }
 });
 let qt; $("#q").addEventListener("input",()=>{ clearTimeout(qt); qt=setTimeout(()=>{ current=null; backStack.length=0; render(); window.scrollTo({top:0}); },150) });

@@ -42,6 +42,17 @@ garage, even with no signal.
 - **Work progress photos**: before, during and after photos for each job, shown on its page.
 - **Suggested jobs** on the Project tab, from Porsche's maintenance schedule (as given in Clark's
   Maintenance Schedule) for the car's mileage, checked against the service log.
+- **My car**: VIN decoder (model, year, plant, check digit) that also fills in setup, plus factory options
+  entered from the option sticker and named from Clark's Option Codes list, and paint and interior codes.
+- **Specs**: fluids, capacities, plug gap, belt tension, rotor limits, idle speed and more, each from
+  Clark's pages and linked to its source, plus your own specs.
+- **Unit converter**: torque, length, volume, pressure, temperature, distance and fuel economy.
+- **Troubleshoot**: pick a symptom to see Clark's likely causes in order, what to check, and the procedure.
+- **Tools per job**: “What you'll need” on each procedure, and a combined list for your open jobs.
+- **Fuel log**: fill-ups, MPG between full tanks, cost per mile, and a warning when MPG drops.
+- **Build report**: one page with the car, options, finished jobs with costs and photos, service log,
+  parts and fuel. Print it, save it as a PDF, or save the file.
+- **More than one car**: each car keeps its own jobs, logs, options and photos (Settings › My cars).
 - Tap any photo or diagram to open it full screen: pinch or double-tap to zoom, drag to move. On TV,
   the remote arrows move the photo, OK zooms in, and Back closes it.
 

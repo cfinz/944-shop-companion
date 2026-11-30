@@ -3,10 +3,13 @@ package io.github.cfinz.shopcompanion;
 import android.annotation.SuppressLint;
 import android.app.UiModeManager;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -58,17 +61,21 @@ public class MainActivity extends AppCompatActivity {
 
     // "Save backup file": the user picks where the file goes
     private String pendingSave;
+    private WebView printView; // kept alive until the next print job
+    private void writePending(Uri uri) {
+        boolean ok = false;
+        if (uri != null && pendingSave != null) {
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out != null) { out.write(pendingSave.getBytes(StandardCharsets.UTF_8)); ok = true; }
+            } catch (Exception ignored) { }
+        }
+        pendingSave = null;
+        web.evaluateJavascript("window.__shopSaved&&window.__shopSaved(" + ok + ")", null);
+    }
     private final ActivityResultLauncher<String> saver = registerForActivityResult(
-            new ActivityResultContracts.CreateDocument("application/json"), uri -> {
-                boolean ok = false;
-                if (uri != null && pendingSave != null) {
-                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                        if (out != null) { out.write(pendingSave.getBytes(StandardCharsets.UTF_8)); ok = true; }
-                    } catch (Exception ignored) { }
-                }
-                pendingSave = null;
-                web.evaluateJavascript("window.__shopSaved&&window.__shopSaved(" + ok + ")", null);
-            });
+            new ActivityResultContracts.CreateDocument("application/json"), this::writePending);
+    private final ActivityResultLauncher<String> htmlSaver = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("text/html"), this::writePending);
 
     /** Small bridge the web app uses for things a WebView can't do on its own. */
     public class Bridge {
@@ -84,11 +91,31 @@ public class MainActivity extends AppCompatActivity {
         public void saveFile(final String name, final String mime, final String text) {
             runOnUiThread(() -> {
                 pendingSave = text;
-                try { saver.launch(name); }
+                try { if (mime != null && mime.startsWith("text/html")) htmlSaver.launch(name); else saver.launch(name); }
                 catch (ActivityNotFoundException e) {
                     pendingSave = null;
                     web.evaluateJavascript("window.__shopSaved&&window.__shopSaved(false)", null);
                 }
+            });
+        }
+
+        /** Print a page of HTML (the build report). The system dialog also offers "Save as PDF". */
+        @JavascriptInterface
+        public void printHtml(final String title, final String html) {
+            runOnUiThread(() -> {
+                WebView pv = new WebView(MainActivity.this);
+                pv.setWebViewClient(new WebViewClient() {
+                    private boolean sent = false;
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (sent) return;
+                        sent = true;
+                        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                        if (pm != null) pm.print(title, view.createPrintDocumentAdapter(title), new PrintAttributes.Builder().build());
+                    }
+                });
+                printView = pv;
+                pv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
             });
         }
     }

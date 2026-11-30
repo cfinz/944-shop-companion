@@ -87,14 +87,20 @@ function itemFor(key){
 }
 
 /* ---------- State ---------- */
-const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach"];
-const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ach:{},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
+const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach","fuel","fleet"];
+const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ach:{},fuel:[],fleet:{cars:{},order:[]},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
 const S=JSON.parse(JSON.stringify(DEF));
 function lsGet(k){try{const v=localStorage.getItem("cg944:"+k);return v?JSON.parse(v):null}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem("cg944:"+k,JSON.stringify(v))}catch(e){}}
 [...KEYS,"ui"].forEach(k=>{const v=lsGet(k); if(v!=null) S[k]=v;});
-if(!S.car||typeof S.car!=="object") S.car=JSON.parse(JSON.stringify(DEF.car));
-["parts","log"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint","ach"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
+function normalizeState(){
+  if(!S.car||typeof S.car!=="object") S.car=JSON.parse(JSON.stringify(DEF.car));
+  ["tasks","parts","log","fuel"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint","ach"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
+  if(!S.fleet||typeof S.fleet!=="object"||Array.isArray(S.fleet)) S.fleet={cars:{},order:[]};
+  if(!S.fleet.cars||typeof S.fleet.cars!=="object") S.fleet.cars={}; if(!Array.isArray(S.fleet.order)) S.fleet.order=[];
+  if(!S.car.id) S.car.id="main";
+}
+normalizeState();
 if(S.ui&&S.ui.theme) document.documentElement.setAttribute("data-theme",S.ui.theme);
 
 /* ---------- Optional account sync (only inside a Claude artifact) ---------- */
@@ -129,7 +135,7 @@ async function initSync(){
         if(!snap.metadata.fromCache){ clearTimeout(t); if(sync!=="ok") setSync("ok"); }
         if(snap.exists){
           const v=snap.data().v;
-          if(JSON.stringify(v)!==JSON.stringify(S[k])){ S[k]=v; lsSet(k,v); softRender(k); }
+          if(JSON.stringify(v)!==JSON.stringify(S[k])){ S[k]=v; normalizeState(); lsSet(k,v); softRender(k); }
         } else if(!snap.metadata.fromCache){
           if(JSON.stringify(S[k])!==JSON.stringify(DEF[k])) save(k);
         }
@@ -154,6 +160,7 @@ const ICON={
  move:'<svg viewBox="0 0 24 24"><path d="M12 3v18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3"/></svg>',
  upA:'<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>',
  downA:'<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+ wrench:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.6-.6-.6-2.6z"/></svg>',
  cart:'<svg viewBox="0 0 24 24"><path d="M3 4h2l2 11h11l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>',
  link:'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>'
 };
@@ -261,7 +268,7 @@ function viewProject(){
     cells("project",[["progress","Progress and money",'<div class="progress"><div class="nums"><span class="big">'+done+'<span style="color:var(--muted);font-size:22px"> / '+T.length+'</span></span><span id="syncwrap"></span></div><div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div><span style="font-size:13px;color:var(--muted)">'+(T.length?pct+'% of jobs done':'Add the jobs you plan to do on the car')+'</span>'+
       '<div class="money"><div><span class="lbl">Spent on finished jobs</span><span class="amt">'+money(jm.spent)+'</span></div><div><span class="lbl">Still to spend (estimates)</span><span class="amt muted">'+money(jm.pending)+'</span></div><div><span class="lbl">Project total</span><span class="amt muted">'+money(jm.spent+jm.pending)+'</span></div></div>'+
       (nextAch?'<span class="fine">Next achievement at '+money(nextAch.amt)+': '+money(nextAch.amt-jm.spent)+' to go. Tap “Add cost” on a job to track what it cost.</span>':'<span class="fine">Every achievement unlocked. The car is now officially a lifestyle.</span>')+
-    '</div>'],["todo","To do",'<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+'<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'],["suggested","Suggested jobs",suggestPanel()],["done","Done",(closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')],["ach","Achievements",achPanel()],["starter","Common 944 jobs",(starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')]])+
+    '</div>'],["todo","To do",'<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+'<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'],["suggested","Suggested jobs",suggestPanel()],["done","Done",(closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')],["tools","Tools for to-do jobs",projectToolsPanel()],["ach","Achievements",achPanel()],["report","Build report",reportPanel()],["starter","Common 944 jobs",(starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')]])+
     '<details class="help"><summary>Install on your phone or tablet</summary><div>'+
       '<p><strong>iPhone or iPad:</strong> open the app in Safari, tap Share, then <em>Add to Home Screen</em>.</p>'+
       '<p><strong>Android:</strong> open the app in Chrome, tap the ⋮ menu, then <em>Install app</em> or <em>Add to Home screen</em>.</p>'+
@@ -325,7 +332,7 @@ function viewReader(key,anchor){
       '<button class="btn small" type="button" id="toWork">'+ICON.cam+'Work progress'+(wpCount(key)?' ('+wpCount(key)+')':'')+'</button>'+
       '<button class="btn small" type="button" id="toParts">'+ICON.cart+'Add part'+(S.parts.some(p=>p.k===key)?' ('+S.parts.filter(p=>p.k===key).length+')':'')+'</button>'+
     '</div>'+
-    '<article class="doc" id="doc">'+pg.html+'</article>'+
+    toolsBox(key)+'<article class="doc" id="doc">'+pg.html+'</article>'+
     '<div class="notes" id="notesBox"><label class="lbl" for="noteText">My notes <span class="saved" id="noteSaved"></span></label>'+
     '<textarea id="noteText" placeholder="Torque specs, part numbers, what you found on your car…"></textarea>'+'</div>'+wpSection(key)+
     '<p class="src">From <a href="'+esc(LIVE+key)+'" target="_blank" rel="noopener">clarks-garage.com/'+esc(key)+'</a>. © Clark Fletcher / Clark\'s Garage, used with permission.'+(last?' You last opened this '+esc(ago(last.at))+'.':'')+'</p>'+
@@ -351,11 +358,11 @@ function phLoadCounts(){
     c.onsuccess=()=>{ const cur=c.result; if(cur){ phCounts.set(cur.key,(phCounts.get(cur.key)||0)+1); cur.continue(); } };
     t.oncomplete=()=>res(); t.onerror=()=>res(); })).catch(()=>{});
 }
-function shrinkPhoto(file){ // longest side 1600 px, JPEG: a phone photo drops from ~4 MB to ~300 KB
+function shrinkPhoto(file,max,q){ max=max||1600; q=q||0.82; // longest side 1600 px, JPEG: a phone photo drops from ~4 MB to ~300 KB
   return new Promise((res,rej)=>{ const url=URL.createObjectURL(file); const im=new Image();
-    im.onload=()=>{ const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)); const c=document.createElement("canvas");
+    im.onload=()=>{ const s=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)); const c=document.createElement("canvas");
       c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s); c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-      URL.revokeObjectURL(url); c.toBlob(b=>b?res(b):rej(new Error("encode")),"image/jpeg",0.82); };
+      URL.revokeObjectURL(url); c.toBlob(b=>b?res(b):rej(new Error("encode")),"image/jpeg",q); };
     im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("decode")); }; im.src=url; });
 }
 function stripHTML(owner,title){
@@ -539,12 +546,12 @@ function viewLog(){
 }
 
 /* ---------- Export and backup ---------- */
-const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach"];
+const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach","fuel","fleet"];
 let bkPhotos=true;
 function viewBackup(){
   let n=0; phCounts.forEach(v=>n+=v);
   return cells("backup",[["save","Save a backup",'<div class="panel"><h3>Save a backup</h3><div class="pad col">'+
-      '<p>Saves your saved pages, notes, project jobs, parts list, service log, ticked steps and car details to one file. Keep it somewhere safe, or use it to move everything to a new phone or your tablet.</p>'+
+      '<p>Saves your saved pages, notes, project jobs, parts list, service and fuel logs, ticked steps and every car\'s details to one file. Keep it somewhere safe, or use it to move everything to a new phone or your tablet.</p>'+
       '<label class="tick"><input type="checkbox" id="bkPhotos"'+(bkPhotos?' checked':'')+'> Include my photos ('+n+')</label>'+
       '<div><button class="btn primary" type="button" id="bkSave">'+ICON.down+'Save backup file</button></div></div></div>'],["restore","Restore",'<div class="panel"><h3>Restore from a backup</h3><div class="pad col">'+
       '<p>Adds everything from a backup file to this device. Nothing here is deleted. Where both have a note on the same page, both are kept.</p>'+
@@ -564,7 +571,7 @@ async function saveBackup(){
   if(IN_ARTIFACT){ try{ const dl=await window.claude.use("downloads"); if(dl){ await dl.save({filename:name,data:text}); toast("Backup saved"); return; } }catch(e){ if(e&&e.code==="declined") return; toast("Couldn't save the file here"); return; } }
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); toast("Backup saved to Downloads");
 }
-window.__shopSaved=(ok)=>toast(ok?"Backup saved":"Backup not saved");
+window.__shopSaved=(ok)=>toast(ok?"File saved":"File not saved");
 async function restoreBackup(file){
   let b; try{ b=JSON.parse(await file.text()); }catch(e){ toast("That isn't a backup file"); return; }
   if(!b||b.app!=="944-shop-companion"||!b.data){ toast("That isn't a 944 Shop Companion backup"); return; }
@@ -572,11 +579,12 @@ async function restoreBackup(file){
   if(Array.isArray(d.favs)) S.favs=[...new Set(S.favs.concat(d.favs))];
   if(Array.isArray(d.recent)){ const m=new Map(); S.recent.concat(d.recent).forEach(r=>{ if(r&&r.k&&(!m.has(r.k)||m.get(r.k).at<r.at)) m.set(r.k,r); }); S.recent=[...m.values()].sort((a,b2)=>b2.at-a.at).slice(0,40); }
   if(d.notes&&typeof d.notes==="object") Object.keys(d.notes).forEach(k=>{ const a=(S.notes[k]||"").trim(), n=String(d.notes[k]||"").trim(); if(!n||a===n||a.includes(n)) return; S.notes[k]=a?a+"\n\n— From backup —\n"+n:n; });
-  ["tasks","parts","log"].forEach(k=>{ if(Array.isArray(d[k])) S[k]=byId(S[k],d[k]); });
+  ["tasks","parts","log","fuel"].forEach(k=>{ if(Array.isArray(d[k])) S[k]=byId(S[k],d[k]); });
+  if(d.fleet&&d.fleet.cars&&typeof d.fleet.cars==="object") Object.keys(d.fleet.cars).forEach(id=>{ if(id!==S.car.id&&!S.fleet.cars[id]) S.fleet.cars[id]=d.fleet.cars[id]; });
   if(d.steps&&typeof d.steps==="object") Object.keys(d.steps).forEach(k=>{ S.steps[k]=[...new Set((S.steps[k]||[]).concat(d.steps[k]||[]))].sort((a,b2)=>a-b2); });
   if(d.maint&&typeof d.maint==="object") S.maint=Object.assign({},d.maint,S.maint);
   if(d.ach&&typeof d.ach==="object") S.ach=Object.assign({},d.ach,S.ach);
-  if(d.car&&typeof d.car==="object"){ const c=S.car; if(!c.name&&d.car.name) c.name=d.car.name; if((+d.car.miles||0)>(+c.miles||0)) c.miles=+d.car.miles; if(d.car.model) c.model=d.car.model; if(d.car.year) c.year=d.car.year; }
+  if(d.car&&typeof d.car==="object"){ const c=S.car; if(!c.name&&d.car.name) c.name=d.car.name; if((+d.car.miles||0)>(+c.miles||0)) c.miles=+d.car.miles; if(d.car.model) c.model=d.car.model; if(d.car.year) c.year=d.car.year; ["vin","paint","interior"].forEach(f=>{ if(!c[f]&&d.car[f]) c[f]=d.car[f]; }); ["opts","specs"].forEach(f=>{ if(Array.isArray(d.car[f])&&!(c[f]||[]).length) c[f]=d.car[f]; }); }
   DATA_KEYS.forEach(k=>save(k));
   let n=0; for(const p of (b.photos||[])){ try{ const bin=atob(p.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
     await idbReq("readwrite",st=>st.put({id:p.id,owner:p.owner,at:p.at||Date.now(),blob:new Blob([u],{type:p.type||"image/jpeg"})})); n++; }catch(e){} }
@@ -594,14 +602,14 @@ function applyGarage(){ document.documentElement.classList.toggle("garage-mode",
 document.addEventListener("visibilitychange",()=>{ if(S.ui.garage&&document.visibilityState==="visible") keepAwake(true); });
 
 /* ---------- Garage tab ---------- */
-const GTABS=[["torque","Torque specs"],["parts","Parts list"],["log","Service log"],["backup","Backup"]];
+const GTABS=[["car","My car"],["torque","Torque specs"],["specs","Specs"],["fix","Troubleshoot"],["parts","Parts list"],["log","Service log"],["fuel","Fuel log"],["backup","Backup"]];
 function viewGarage(){
   const g=GTABS.some(x=>x[0]===S.ui.gtab)?S.ui.gtab:"torque", due=dueCount();
   return '<section class="view">'+
-    '<div class="vhead"><div><p class="eyebrow">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"?'':arrangeBtn())+'</div>'+
+    '<div class="vhead"><div><p class="eyebrow">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"||g==="fix"?'':arrangeBtn())+'</div>'+
     '<div class="chips" role="toolbar" aria-label="Garage tools">'+GTABS.map(([id,n])=>'<button class="chip" type="button" data-gtab="'+id+'" aria-pressed="'+(id===g)+'">'+n+(id==="log"&&due?'<span class="n dot">'+due+'</span>':id==="parts"&&S.parts.length?'<span class="n">'+S.parts.filter(p=>!p.bought).length+'</span>':'')+'</button>').join("")+'</div>'+
-    (g==="torque"?viewTorque():g==="parts"?viewParts():g==="log"?viewLog():viewBackup())+
-    (g==="torque"?creditLine():'')+
+    (g==="torque"?viewTorque():g==="car"?viewMyCar():g==="specs"?viewSpecs():g==="fix"?viewFix():g==="fuel"?viewFuel():g==="parts"?viewParts():g==="log"?viewLog():viewBackup())+
+    (g==="torque"||g==="fix"||g==="specs"?creditLine():'')+
   '</section>';
 }
 function goGarage(sub){ S.ui.gtab=sub; lsSet("ui",S.ui); current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#garage") location.hash="#garage"; else render(); window.scrollTo(0,0); }
@@ -656,6 +664,7 @@ const YEARS=[];for(let y=1982;y<=1991;y++)YEARS.push(y);
 function carFields(pfx,forSetup){
   const c=S.car;
   return '<div class="form">'+
+    '<label class="wide" for="'+pfx+'Vin">VIN (optional)<input id="'+pfx+'Vin" type="text" maxlength="17" placeholder="17 characters, e.g. WP0AA0942JN4…" value="'+esc(c.vin||"")+'" autocomplete="off" autocapitalize="characters" spellcheck="false"><span class="fine" id="'+pfx+'VinOut">'+(c.vin?(()=>{const d=decodeVin(c.vin);return d&&!d.err?esc([d.year,d.typeName].filter(Boolean).join(" · ")):""})():'On the dash by the windshield, driver\'s side. Fills in the year and model for you.')+'</span></label>'+
     '<label for="'+pfx+'Year">Model year<select id="'+pfx+'Year"'+(forSetup?' required':'')+'>'+(forSetup&&!c.setup?'<option value="">Choose…</option>':'')+YEARS.map(y=>'<option'+(y===c.year&&(c.setup||!forSetup)?' selected':'')+'>'+y+'</option>').join("")+'</select></label>'+
     '<label for="'+pfx+'Model">Model<select id="'+pfx+'Model"'+(forSetup?' required':'')+'>'+(forSetup&&!c.setup?'<option value="">Choose…</option>':'')+Object.keys(MODEL_NAME).map(m=>'<option value="'+m+'"'+(m===c.model&&(c.setup||!forSetup)?' selected':'')+'>'+MODEL_NAME[m]+'</option>').join("")+'</select></label>'+
     '<label for="'+pfx+'Miles">Odometer (miles)<input id="'+pfx+'Miles" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 118500" value="'+esc(c.miles||"")+'"'+(forSetup?' required':'')+'></label>'+
@@ -667,14 +676,15 @@ function viewSetup(){
     '<div><p class="eyebrow">Welcome</p><h2 class="sec">Tell us about your car</h2></div>'+
     '<p class="lede">The app uses this to dim pages that don\'t apply to your car and to suggest jobs from Porsche\'s maintenance schedule for your mileage. You can change any of it later in Settings.</p>'+
     '<form class="panel pform" id="setupForm"><h3>Your car</h3>'+carFields("su",true)+
-      '<div class="pad">'+stripHTML("car","Photos of the car as it sits")+'</div>'+
-      '<div class="pad row-actions"><button class="btn primary" type="submit">Start using the app</button><button class="btn" type="button" id="setupSkip">Skip for now</button></div>'+
+      '<div class="pad">'+stripHTML(own("car"),"Photos of the car as it sits")+'</div>'+
+      '<div class="pad row-actions"><button class="btn primary" type="submit">Start using the app</button><button class="btn" type="button" id="setupSkip">Skip for now</button>'+(S.fleet.prev&&S.fleet.cars[S.fleet.prev]?'<button class="btn" type="button" id="setupCancel">Cancel adding this car</button>':'')+'</div>'+
     '</form>'+
     creditLine()+
   '</section>';
 }
 function readCarForm(pfx){
-  const y=$("#"+pfx+"Year"), m=$("#"+pfx+"Model"), mi=$("#"+pfx+"Miles"), n=$("#"+pfx+"Name");
+  const y=$("#"+pfx+"Year"), m=$("#"+pfx+"Model"), mi=$("#"+pfx+"Miles"), n=$("#"+pfx+"Name"), v=$("#"+pfx+"Vin");
+  if(v) S.car.vin=v.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,17);
   if(y&&y.value) S.car.year=+y.value;
   if(m&&m.value) S.car.model=m.value;
   if(mi) S.car.miles=mi.value===""?null:Math.max(0,parseInt(mi.value,10)||0);
@@ -683,9 +693,9 @@ function readCarForm(pfx){
 function viewSettings(){
   return '<section class="view">'+
     '<div><p class="eyebrow">'+esc(S.car.name||carLabel())+'</p><h2 class="sec">Settings</h2></div>'+
-    '<div class="groups">'+
-    '<form class="panel pform" id="carForm"><h3>My car</h3>'+carFields("st",false)+
-      '<div class="pad">'+stripHTML("car","Photos of the car")+'</div>'+
+    '<div class="groups">'+fleetPanel()+
+    '<form class="panel pform" id="carForm"><h3>'+(fleetList().length>1?'This car':'My car')+'</h3>'+carFields("st",false)+
+      '<div class="pad">'+stripHTML(own("car"),"Photos of the car")+'</div>'+
       '<div class="pad col"><label class="tick"><input type="checkbox" id="fitOnly"'+(S.car.fitOnly?' checked':'')+'> Hide pages that don\'t apply to my car</label>'+
       '<p class="fine">Pages for other models (Turbo-only, 16V-only, pre-1985.5) are dimmed, or hidden if you tick the box. Changes save as you make them.</p></div></form>'+
     '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label>'+
@@ -733,19 +743,19 @@ function suggestPanel(){
 document.addEventListener("click",e=>{
   const t=e.target.closest("#setupSkip,#rerunSetup,[data-sugadd],[data-gogarage],#settingsBtn");
   if(!t) return;
-  if(t.id==="setupSkip"){ S.car.setup=true; save("car"); render(); return; }
+  if(t.id==="setupSkip"){ S.car.setup=true; save("car"); if(S.fleet.prev){ S.fleet.prev=null; saveFleetAll(); } render(); return; }
   if(t.id==="rerunSetup"){ S.car.setup=false; save("car"); render(); window.scrollTo(0,0); return; }
   if(t.id==="settingsBtn"){ current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#settings") location.hash="#settings"; else render(); window.scrollTo(0,0); return; }
   if(t.dataset.gogarage){ goGarage(t.dataset.gogarage); return; }
   if(t.dataset.sugadd){ const s=SVC.find(x=>x.id===t.dataset.sugadd); if(s&&!S.tasks.some(x=>x.text===s.name)){ addTask(s.name,s.k); toast("Added to your project"); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
 },true);
 document.addEventListener("submit",e=>{
-  if(e.target.id==="setupForm"){ e.preventDefault(); readCarForm("su"); S.car.setup=true; save("car"); current=null; if(location.hash!=="#project") location.hash="#project"; else render(); window.scrollTo(0,0); toast("All set. Here are the jobs suggested for your car."); }
+  if(e.target.id==="setupForm"){ e.preventDefault(); readCarForm("su"); S.car.setup=true; save("car"); if(S.fleet.prev){ S.fleet.prev=null; saveFleetAll(); } current=null; if(location.hash!=="#project") location.hash="#project"; else render(); window.scrollTo(0,0); toast("All set. Here are the jobs suggested for your car."); }
   if(e.target.id==="carForm"){ e.preventDefault(); }
 });
 document.addEventListener("change",e=>{
   const id=e.target.id||"";
-  if(/^st(Year|Model|Miles|Name)$/.test(id)){ readCarForm("st"); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Saved"); }
+  if(/^st(Year|Model|Miles|Name|Vin)$/.test(id)){ readCarForm("st"); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Saved"); }
   if(id==="setTheme"){ S.ui.theme=e.target.value||null; lsSet("ui",S.ui); applyTheme(); }
   if(id==="setGarage"){ S.ui.garage=e.target.checked; lsSet("ui",S.ui); applyGarage(); }
 });
@@ -770,7 +780,7 @@ function achPanel(){
   const got=ACH.filter(a=>S.ach[a.amt]);
   return '<div class="panel"><h3>Money-pit achievements<small>'+got.length+' / '+ACH.length+'</small></h3><ul class="achs">'+ACH.map(a=>{ const g=S.ach[a.amt];
     return '<li class="ach'+(g?' got':'')+'"><span class="medal" aria-hidden="true">'+(g?a.icon:'🔒')+'</span><div class="body"><span class="t">'+(g?esc(a.title):'Spend '+money(a.amt)+' to unlock')+'</span>'+
-      (g?'<span class="joke">'+esc(a.joke)+'</span><span class="fine">Unlocked '+esc(new Date(g.at).toLocaleDateString())+' at '+money(a.amt)+'</span>'+stripHTML("ach:"+a.amt):'<span class="fine">'+money(Math.max(0,a.amt-jobMoney().spent))+' to go</span>')+'</div></li>'; }).join("")+'</ul></div>';
+      (g?'<span class="joke">'+esc(a.joke)+'</span><span class="fine">Unlocked '+esc(new Date(g.at).toLocaleDateString())+' at '+money(a.amt)+'</span>'+stripHTML(own("ach:"+a.amt)):'<span class="fine">'+money(Math.max(0,a.amt-jobMoney().spent))+' to go</span>')+'</div></li>'; }).join("")+'</ul></div>';
 }
 function checkAch(){
   if(!loaded||!S.car.setup) return;
@@ -785,7 +795,7 @@ function showAch(a){
   const o=document.createElement("div"); o.className="achfx"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Achievement unlocked");
   let rain=""; if(!reduce){ const bits=["💸","💵","🔧","🪙","💰","🔩"]; for(let i=0;i<42;i++) rain+='<i style="left:'+(Math.random()*100).toFixed(1)+'%;animation-delay:'+(Math.random()*1.6).toFixed(2)+'s;animation-duration:'+(2.2+Math.random()*1.8).toFixed(2)+'s;font-size:'+(18+Math.random()*22|0)+'px">'+bits[i%bits.length]+'</i>'; }
   o.innerHTML='<div class="rain" aria-hidden="true">'+rain+'</div><div class="card"><p class="eyebrow">Achievement unlocked · '+money(a.amt)+' spent</p><div class="big" aria-hidden="true">'+a.icon+'</div><h3>'+esc(a.title)+'</h3><p class="joke">'+esc(a.joke)+'</p>'+
-    '<p class="fine">Mark the moment with a photo of the car as it is now, or of your face when you added up the receipts.</p>'+stripHTML("ach:"+a.amt)+
+    '<p class="fine">Mark the moment with a photo of the car as it is now, or of your face when you added up the receipts.</p>'+stripHTML(own("ach:"+a.amt))+
     '<div class="row-actions"><button class="btn primary" type="button" id="achClose">Keep wrenching</button></div></div>';
   document.body.appendChild(o); fillStrips();
   try{ if(navigator.vibrate) navigator.vibrate([60,40,60]); }catch(e){}
@@ -888,10 +898,10 @@ function openPartsPicker(key){
 
 /* ---------- Work progress photos: before, during, after ---------- */
 const STAGES=[["before","Before"],["during","During"],["after","After"]];
-function wpCount(key){ let n=0; STAGES.forEach(([s])=>n+=phCounts.get("wp:"+key+":"+s)||0); return n; }
+function wpCount(key){ let n=0; STAGES.forEach(([s])=>n+=phCounts.get(own("wp:"+key+":"+s))||0); return n; }
 function wpSection(key){
   return '<div class="wpbox" id="wpBox"><div class="lbl">'+ICON.cam+' Work progress photos</div><div class="wpgrid">'+
-    STAGES.map(([s,n])=>stripHTML("wp:"+key+":"+s,n)).join("")+'</div>'+
+    STAGES.map(([s,n])=>stripHTML(own("wp:"+key+":"+s),n)).join("")+'</div>'+
     ((phCounts.get("p:"+key)||0)?stripHTML("p:"+key,"Other photos"):'')+'</div>';
 }
 function openWork(key){
@@ -899,7 +909,7 @@ function openWork(key){
   const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Work progress photos");
   o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Work progress</p><h3>'+esc(fullTitle(it))+'</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
     '<p class="fine">Take or add photos for each stage. They stay with this job, below your notes on the page.</p>'+
-    '<div class="wpgrid">'+STAGES.map(([s,n])=>stripHTML("wp:"+key+":"+s,n)).join("")+'</div>'+
+    '<div class="wpgrid">'+STAGES.map(([s,n])=>stripHTML(own("wp:"+key+":"+s),n)).join("")+'</div>'+
     '<div class="row-actions sfoot"><button class="btn primary" type="button" data-sclose>Done</button></div></div>';
   document.body.appendChild(o); document.body.style.overflow="hidden"; fillStrips();
   const close=()=>{ o.remove(); document.body.style.overflow=""; const y=window.scrollY; render(); window.scrollTo(0,y); };
@@ -995,6 +1005,411 @@ document.addEventListener("click",e=>{
   const y=window.scrollY; render(); window.scrollTo(0,y); const b=document.querySelector('[data-mv="'+key+'|'+id+'|'+d+'"]'); if(b&&!b.disabled) b.focus({preventScroll:true}); else { const o=document.querySelector('[data-cell="'+id+'"] [data-mv]:not([disabled])'); if(o) o.focus({preventScroll:true}); }
 },true);
 window.addEventListener("hashchange",()=>{ arranging=false; });
+
+/* ---------- More than one car ---------- */
+// The active car's data lives in the usual keys. Every other car is parked in S.fleet.cars[id].
+const PER_CAR=["car","tasks","parts","log","steps","maint","ach","fuel"];
+const own=base=>(!S.car.id||S.car.id==="main")?base:base+"@"+S.car.id; // photo owner for this car
+function carLabelOf(c){ return (c.year?"'"+String(c.year).slice(2)+" ":"")+(MODEL_SHORT[c.model]||"944"); }
+function fleetList(){
+  const cars=S.fleet.cars||{}, ids=(S.fleet.order||[]).filter(id=>id===S.car.id||cars[id]);
+  [S.car.id].concat(Object.keys(cars)).forEach(id=>{ if(!ids.includes(id)) ids.push(id); });
+  return ids.map(id=>id===S.car.id?{id,car:S.car,active:true}:{id,car:(cars[id]&&cars[id].car)||{},active:false});
+}
+function stashActive(){ const snap={}; PER_CAR.forEach(k=>snap[k]=S[k]); S.fleet.cars[S.car.id]=JSON.parse(JSON.stringify(snap)); }
+function loadCarData(data){ PER_CAR.forEach(k=>{ S[k]=data&&data[k]!=null?data[k]:JSON.parse(JSON.stringify(DEF[k])); }); normalizeState(); }
+function saveFleetAll(){ S.fleet.order=fleetList().map(x=>x.id); PER_CAR.forEach(k=>save(k)); save("fleet"); }
+function switchCar(id){
+  if(id===S.car.id||!S.fleet.cars[id]) return;
+  const data=S.fleet.cars[id]; stashActive(); delete S.fleet.cars[id];
+  loadCarData(data); S.car.id=id; S.fleet.prev=null; saveFleetAll();
+  current=null; backStack.length=0; render(); window.scrollTo(0,0); toast("Switched to "+(S.car.name||carLabel()));
+}
+function addCar(){
+  const prev=S.car.id; stashActive(); loadCarData(null);
+  S.car=Object.assign(JSON.parse(JSON.stringify(DEF.car)),{id:"c"+uidMake(),setup:false});
+  S.fleet.prev=prev; saveFleetAll(); current=null; backStack.length=0; render(); window.scrollTo(0,0);
+}
+function cancelNewCar(){
+  const prev=S.fleet.prev; if(!prev||!S.fleet.cars[prev]) return;
+  const data=S.fleet.cars[prev]; delete S.fleet.cars[prev]; loadCarData(data); S.car.id=prev; S.fleet.prev=null; saveFleetAll(); render(); window.scrollTo(0,0);
+}
+function removeCar(id){
+  const data=S.fleet.cars[id]; if(!data) return; const nm=(data.car&&data.car.name)||carLabelOf(data.car||{});
+  delete S.fleet.cars[id]; saveFleetAll(); const y=window.scrollY; render(); window.scrollTo(0,y);
+  let undone=false;
+  toast("Removed “"+nm+"”",()=>{ undone=true; S.fleet.cars[id]=data; saveFleetAll(); const y2=window.scrollY; render(); window.scrollTo(0,y2); });
+  setTimeout(()=>{ if(undone) return; phAll().then(list=>list.filter(p=>String(p.owner).endsWith("@"+id)).forEach(p=>phDel(p))).catch(()=>{}); },6000);
+}
+function fleetPanel(){
+  const L=fleetList();
+  return '<div class="panel"><h3>My cars<small>'+L.length+'</small></h3><ul class="rows">'+L.map(x=>{ const c=x.car;
+    return '<li class="row"><div class="main static"><span class="t">'+esc(c.name||carLabelOf(c))+(x.active?' <span class="badge">Showing now</span>':'')+'</span><span class="s"><span>'+esc(c.year||"")+' '+esc(MODEL_NAME[c.model]||"")+'</span>'+(c.miles?'<span>'+num(c.miles)+' mi</span>':'')+(c.vin?'<span class="code">'+esc(c.vin)+'</span>':'')+'</span></div>'+
+      (x.active?'':'<button class="btn small" type="button" data-carsw="'+esc(x.id)+'">Switch</button><button class="iconbtn" type="button" data-carrm="'+esc(x.id)+'" aria-label="Remove this car">'+ICON.x+'</button>')+'</li>'; }).join("")+'</ul>'+
+    '<div class="pad col bt"><p class="fine">Each car keeps its own jobs, costs, parts, service and fuel logs, options and photos. Saved pages and notes on Clark\'s pages are shared.</p><div><button class="btn" type="button" id="carAdd">'+ICON.plus+'Add another car</button></div></div></div>';
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-carsw],[data-carrm],#carAdd,#setupCancel"); if(!t) return;
+  if(t.dataset.carsw){ switchCar(t.dataset.carsw); return; }
+  if(t.dataset.carrm){ removeCar(t.dataset.carrm); return; }
+  if(t.id==="carAdd"){ addCar(); return; }
+  if(t.id==="setupCancel"){ cancelNewCar(); return; }
+},true);
+
+/* ---------- VIN ---------- */
+const VIN_YEAR={B:1981,C:1982,D:1983,E:1984,F:1985,G:1986,H:1987,J:1988,K:1989,L:1990,M:1991,N:1992,P:1993,R:1994,S:1995};
+const VIN_TYPE={"944":"944 (944, 944 S or S2)","951":"944 Turbo (type 951, including the Turbo S)","924":"924S","968":"968"};
+function vinCheck(v){
+  const tr={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9}, w=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+  let s=0; for(let i=0;i<17;i++){ const c=v[i]; s+=(/\d/.test(c)?+c:tr[c]||0)*w[i]; }
+  const r=s%11; return r===10?"X":String(r);
+}
+function decodeVin(raw){
+  const v=String(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(!v) return null;
+  if(v.length!==17) return {v,err:v.length<17?"A VIN has 17 characters. This one has "+v.length+".":"That's more than 17 characters."};
+  if(/[IOQ]/.test(v)) return {v,err:"VINs never use the letters I, O or Q. Check for a 1 or a 0."};
+  if(v.slice(0,3)!=="WP0") return {v,err:"Porsche cars start with WP0 (W, P, zero). This one starts with "+v.slice(0,3)+"."};
+  const row=v.slice(3,6)==="ZZZ", type=v.slice(6,8)+v[11], year=VIN_YEAR[v[9]]||null;
+  const out={v,ok:true,row,type,year,typeName:VIN_TYPE[type]||("Type "+type),serial:v.slice(11),plant:v[10]==="N"?"Neckarsulm, Germany":v[10]==="S"?"Stuttgart-Zuffenhausen, Germany":"Plant code "+v[10]};
+  out.body=row?null:({A:"Coupe",C:"Cabriolet"}[v[3]]||null);
+  out.check=row?null:(vinCheck(v)===v[8]);
+  out.model=type==="951"?"turbo":type==="924"?"924s":type==="944"?null:null;
+  return out;
+}
+function vinRows(d){
+  if(!d) return "";
+  if(d.err) return '<p class="vinmsg warn">'+esc(d.err)+'</p>';
+  const r=[["Maker","Porsche (WP0)"],["Model",d.typeName],["Model year",d.year||"Unknown code "+d.v[9]],["Built in",d.plant],["Market",d.row?"Rest of world (European-style VIN)":"North America"]];
+  if(d.body) r.push(["Body",d.body]);
+  r.push(["Serial",d.serial]);
+  if(d.check!=null) r.push(["Check digit",d.check?"Valid":"Doesn't match. One character is probably mistyped."]);
+  return '<dl class="kv">'+r.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd'+(k==="Check digit"&&!d.check?' class="warn"':'')+'>'+esc(v)+'</dd>').join("")+'</dl>';
+}
+function vinApply(pfx){ // fill year and model from a VIN typed in setup or settings
+  const i=$("#"+pfx+"Vin"); if(!i) return; const d=decodeVin(i.value), out=$("#"+pfx+"VinOut");
+  if(out) out.innerHTML=d?(d.err?'<span class="warn">'+esc(d.err)+'</span>':esc([d.year,d.typeName].filter(Boolean).join(" · "))+(d.check===false?' <span class="warn">Check digit doesn\'t match.</span>':'')):'';
+  if(!d||d.err) return;
+  const y=$("#"+pfx+"Year"), m=$("#"+pfx+"Model");
+  if(y&&d.year&&YEARS.includes(d.year)) y.value=d.year;
+  if(m){ if(d.model==="turbo"&&m.value!=="turbos") m.value="turbo"; else if(d.model) m.value=d.model; else if(d.type==="944"&&!["8v","16v","s2"].includes(m.value)) m.value="8v"; }
+}
+document.addEventListener("input",e=>{ const m=(e.target.id||"").match(/^(su|st)Vin$/); if(m) vinApply(m[1]); });
+
+/* ---------- Factory options (codes from Clark's BODY-01 Option Codes page) ---------- */
+let OPTS=null;
+function optKey(c){ c=String(c||"").toUpperCase().replace(/^M\s*/,"").trim(); if(/^\d{1,3}$/.test(c)) c=c.padStart(3,"0"); return c; }
+function buildOpts(){
+  OPTS=new Map(); const pg=PAGES["shop-manual/body-01.htm"]; if(!pg) return;
+  const root=new DOMParser().parseFromString('<div id="r">'+pg.html+'</div>',"text/html").getElementById("r");
+  root.querySelectorAll("tr").forEach(tr=>{ const td=tr.querySelectorAll("td"); if(td.length!==2) return;
+    const k=optKey(td[0].textContent.replace(/\s+/g,"")), d=td[1].textContent.replace(/\s+/g," ").trim();
+    if(!/^[A-Z]?\d{2,3}$/.test(k)||!d) return; OPTS.set(k,(OPTS.has(k)?OPTS.get(k)+" / ":"")+d); });
+}
+let optQ="";
+function viewMyCar(){
+  if(!OPTS) buildOpts();
+  const c=S.car, d=decodeVin(c.vin), opts=(c.opts||[]).map(optKey);
+  const terms=optQ.toLowerCase().split(/\s+/).filter(Boolean);
+  const found=terms.length?[...OPTS].filter(([k,v])=>terms.every(t=>(k+" m"+k+" "+v).toLowerCase().includes(t))).slice(0,30):[];
+  return cells("mycar",[
+    ["id","Car and VIN",'<div class="panel"><h3>'+esc(c.name||carLabel())+'</h3><div class="pad col">'+stripHTML(own("car"))+
+      '<dl class="kv"><dt>Model</dt><dd>'+esc(c.year+" "+(MODEL_NAME[c.model]||""))+'</dd>'+(c.miles?'<dt>Odometer</dt><dd>'+num(c.miles)+' mi</dd>':'')+(c.paint?'<dt>Paint code</dt><dd>'+esc(c.paint)+'</dd>':'')+(c.interior?'<dt>Interior code</dt><dd>'+esc(c.interior)+'</dd>':'')+'</dl>'+
+      (c.vin?'<p class="lbl2">VIN <span class="code">'+esc(String(c.vin).toUpperCase())+'</span></p>'+vinRows(d):'<p class="fine">Add your VIN in <button class="linkchip" type="button" data-tab-go="settings">Settings</button> to decode it. It\'s on the driver\'s side of the dash, seen through the windshield.</p>')+
+      (d&&d.ok?'<p class="fine">The VIN gives the model, year and plant. It doesn\'t list trim or packages. Those are on the car\'s option sticker, below.</p>':'')+
+      '<div><button class="btn small" type="button" data-tab-go="settings">Edit car details</button></div></div></div>'],
+    ["opts","Trim and packages",'<div class="panel"><h3>Trim, packages and options<small>'+opts.length+'</small></h3>'+
+      '<div class="pad col bb"><p class="fine">Porsche didn\'t put options in the VIN. They\'re printed as three-digit codes (M030, M220…) on the car\'s option sticker, usually in the Warranty and Maintenance booklet, and often on a second sticker in the rear luggage area. A Porsche dealer can also look up a Certificate of Authenticity from the VIN. Type the codes in and the app names each one from Clark\'s <button class="linkchip" type="button" data-open="shop-manual/body-01.htm">944 Option Codes</button> list.</p>'+
+      '<form class="addrow" id="optAdd"><input id="optCodes" type="text" placeholder="Codes, e.g. M030 220 340" aria-label="Option codes" autocomplete="off" autocapitalize="characters"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form></div>'+
+      (opts.length?'<ul class="rows">'+opts.map(k=>'<li class="row"><div class="main static"><span class="t"><span class="code">M'+esc(k)+'</span> '+esc(OPTS.get(k)||"Not in Clark's list. Check the code.")+'</span></div><button class="iconbtn" type="button" data-optrm="'+esc(k)+'" aria-label="Remove M'+esc(k)+'">'+ICON.x+'</button></li>').join("")+'</ul>':'<p class="pad fine">No options added yet.</p>')+
+      '<details class="help inpanel"><summary>Don\'t have the sticker? Find options by name</summary><div><div class="search inline"><input id="optq" type="search" placeholder="e.g. sunroof, limited slip, sport seat" value="'+esc(optQ)+'" aria-label="Find an option" autocomplete="off"></div>'+
+        (terms.length?(found.length?'<ul class="rows">'+found.map(([k,v])=>'<li class="row"><div class="main static"><span class="t"><span class="code">M'+esc(k)+'</span> '+esc(v)+'</span></div><button class="btn small" type="button" data-optadd="'+esc(k)+'"'+(opts.includes(k)?' disabled':'')+'>'+(opts.includes(k)?'Added':ICON.plus+'Add')+'</button></li>').join("")+'</ul>':'<p class="fine">Nothing matches.</p>'):'<p class="fine">'+OPTS.size+' codes in the list.</p>')+
+      '</div></details>'+
+      '<div class="pad form bt"><label for="carPaint">Paint code<input id="carPaint" type="text" maxlength="20" placeholder="e.g. L80E" value="'+esc(c.paint||"")+'"></label><label for="carInterior">Interior code<input id="carInterior" type="text" maxlength="20" placeholder="e.g. TL" value="'+esc(c.interior||"")+'"></label></div></div>']
+  ]);
+}
+function addOpts(str){ const add=String(str).split(/[\s,;\/]+/).map(optKey).filter(k=>/^[A-Z]?\d{2,3}$/.test(k)); if(!add.length) return 0;
+  const cur=(S.car.opts||[]).map(optKey); let n=0; add.forEach(k=>{ if(!cur.includes(k)){ cur.push(k); n++; } }); S.car.opts=cur; save("car"); return n; }
+document.addEventListener("submit",e=>{ if(e.target.id!=="optAdd") return; e.preventDefault(); const i=$("#optCodes"); const n=addOpts(i.value); const y=window.scrollY; render(); window.scrollTo(0,y); toast(n?(n===1?"Option added":n+" options added"):"Type option codes like M030 or 220"); const j=$("#optCodes"); if(j) j.focus({preventScroll:true}); });
+document.addEventListener("click",e=>{ const t=e.target.closest("[data-optrm],[data-optadd]"); if(!t) return; const y=window.scrollY;
+  if(t.dataset.optrm){ S.car.opts=(S.car.opts||[]).map(optKey).filter(k=>k!==t.dataset.optrm); save("car"); }
+  else { addOpts(t.dataset.optadd); }
+  render(); window.scrollTo(0,y); const d=document.querySelector('[data-cell="opts"] details'); if(d&&optQ) d.open=true; },true);
+document.addEventListener("input",e=>{ if(e.target.id!=="optq") return; optQ=e.target.value; const pos=e.target.selectionStart, y=window.scrollY; render(); window.scrollTo(0,y); const d=document.querySelector('[data-cell="opts"] details'); if(d) d.open=true; const n=$("#optq"); if(n){ n.focus({preventScroll:true}); try{n.setSelectionRange(pos,pos)}catch(x){} } });
+document.addEventListener("change",e=>{ const id=e.target.id; if(id!=="carPaint"&&id!=="carInterior") return; S.car[id==="carPaint"?"paint":"interior"]=e.target.value.trim().slice(0,20); save("car"); toast("Saved"); });
+
+/* ---------- Specs card (values from Clark's pages, each linked to its source) ---------- */
+const SPECS=[
+ ["Engine oil",[
+  ["Capacity with filter","About 5.5 L (5.8 US qt), filled to the upper dipstick mark","eng-17"],
+  ["Oil filter","Mahle OC 142, or Porsche 944 107 201 90. The taller Mahle OC 75 also fits.","eng-17"],
+  ["Drain plug seal ring","26 × 32 mm, part 900 123 049 30","eng-17"]]],
+ ["Transaxle",[
+  ["Gear oil","Hypoid oil SAE 75W-90, API GL5 (factory spec). Clark likes Redline MTL, Swepco 201 or Mobil 1 75W-90.","trans-06"],
+  ["Capacity","About 2.6 L (2.75 US qt)","trans-06"],
+  ["Fill and drain plugs","17 mm Allen","trans-06"],
+  ["Change interval","Every 60,000 miles (factory)","trans-06"]]],
+ ["Brakes and wheels",[
+  ["Brake fluid","DOT 4. Don't use DOT 3 or DOT 5. Change it at least once a year.","brake-01"],
+  ["Fluid for a full flush","About 1 L (1 US qt)","brake-01"],
+  ["Pad thickness","2 mm minimum. Porsche suggests replacing at 2.5 mm.","brake-02"],
+  ["Lug nuts","130 Nm (96 ft-lb)","brake-02"],
+  ["Rotors, 944 / 944 S / 924S","Front: 20.5 mm new, machine to 19.1 mm, 18.5 mm minimum. Rear: 20 mm new, machine to 19.2 mm, 18.6 mm minimum.","brake-04",["8v","16v","924s"]],
+  ["Rotors, 944 S2","Front: 28 mm new, machine to 26.6 mm, 26 mm minimum (32 / 30.6 / 30 mm with option M758). Rear: 24 mm new, machine to 22.6 mm, 22 mm minimum.","brake-04",["s2"]],
+  ["Rotors, 1986–1988 944 Turbo","Front: 28 mm new, machine to 26.6 mm, 26 mm minimum. Rear: 24 mm new, machine to 22.6 mm, 22 mm minimum.","brake-04",["turbo"]],
+  ["Rotors, 1988.5 Turbo S and 1989 Turbo","Front: 32 mm new, machine to 30.6 mm, 30 mm minimum. Rear: 24 mm new, machine to 22.6 mm, 22 mm minimum.","brake-04",["turbo","turbos"]]]],
+ ["Cooling",[
+  ["Coolant mix","50/50 water and antifreeze for most climates","cool-03"],
+  ["When draining","Have containers for about 7.8 L (2 US gal)","cool-02"]]],
+ ["Ignition and idle",[
+  ["Spark plug gap","0.7 to 0.8 mm (0.028 to 0.031 in)","eng-18"],
+  ["Spark plug torque","25 to 30 Nm (18 to 22 ft-lb)","eng-18"],
+  ["Idle speed, 944","USA, Canada and Japan: 900 ± 50 rpm. Europe, Australia and Sweden: 800 +50 rpm.","fuel-08",["8v","924s"]],
+  ["Idle speed, 944 Turbo","840 ± 40 rpm","fuel-08",["turbo","turbos"]],
+  ["Idle speed, 944 S and S2","Set by the DME. No adjustment needed.","fuel-08",["16v","s2"]],
+  ["Oil temperature for idle setting","70 to 90 °C (158 to 194 °F)","fuel-08"]]],
+ ["Belts (tension tool 9201)",[
+  ["Cam belt","New belt 4.0 ± 0.3. Used belt 2.7 ± 0.3. Check with the crank 10° before TDC.","eng-10"],
+  ["Balance shaft belt","Old 15 mm belt 2.7 ± 0.3. New 18 mm belt 3.5 ± 0.5.","eng-10"]]],
+ ["Fuel and steering",[
+  ["Fuel pressure regulator","8-valve cars 2.5 bar. 16-valve cars 3.8 bar.","fuel-12"],
+  ["Power steering fluid","Dexron II or III ATF","steer-01"],
+  ["Sealants","Porsche's list (Loctite 574, 270, 221, 262, Dow Corning 730) and where each goes","info-02"]]]
+];
+let specQ="";
+function viewSpecs(){
+  const terms=specQ.toLowerCase().split(/\s+/).filter(Boolean), mine=(S.car.specs||[]);
+  const match=(...a)=>terms.every(t=>a.join(" ").toLowerCase().includes(t));
+  const groups=SPECS.map(([g,rows])=>[g,rows.filter(r=>(!r[3]||r[3].includes(S.car.model)||terms.length)&&match(g,r[0],r[1]))]).filter(([,r])=>r.length);
+  const myRows=mine.filter(s=>match(s.n,s.v));
+  return cells("specs",[
+    ["specs","Specs",'<div class="search inline"><input id="specq" type="search" placeholder="Filter, e.g. oil, rotor, gap" value="'+esc(specQ)+'" aria-label="Filter specs" autocomplete="off"></div>'+
+      '<p class="fine">From Clark\'s pages, shown for your '+esc(carLabel())+'. Tap a source to open the page. Tire pressures aren\'t in Clark\'s pages, so check your owner\'s manual.</p>'+
+      '<div class="groups">'+groups.map(([g,rows])=>'<div class="panel"><h3>'+esc(g)+'</h3><ul class="rows">'+rows.map(r=>{ const it=itemFor("shop-manual/"+r[2]+".htm");
+        return '<li class="row"><div class="main static"><span class="s spk">'+esc(r[0])+'</span><span class="t">'+hl(r[1],terms)+'</span><button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span><span class="code">'+esc(it.code)+'</span> '+esc(it.title)+'</span></button></div></li>'; }).join("")+'</ul></div>').join("")+
+      '<div class="panel"><h3>My specs<small>'+mine.length+'</small></h3>'+(myRows.length?'<ul class="rows">'+myRows.map(s=>'<li class="row"><div class="main static"><span class="s spk">'+esc(s.n)+'</span><span class="t">'+esc(s.v)+'</span></div><button class="iconbtn" type="button" data-specrm="'+esc(s.id)+'" aria-label="Delete">'+ICON.x+'</button></li>').join("")+'</ul>':'')+
+        '<form class="pad form bt" id="specAdd"><label>What<input id="spN" type="text" maxlength="60" placeholder="e.g. Tire pressure, front" required></label><label>Value<input id="spV" type="text" maxlength="120" placeholder="e.g. 36 psi" required></label><button class="btn primary wide" type="submit">'+ICON.plus+'Add spec</button></form></div>'+
+      '</div>'],
+    ["conv","Unit converter",convPanel()]
+  ]);
+}
+document.addEventListener("input",e=>{ if(e.target.id!=="specq") return; specQ=e.target.value; const pos=e.target.selectionStart, y=window.scrollY; render(); window.scrollTo(0,y); const n=$("#specq"); if(n){ n.focus({preventScroll:true}); try{n.setSelectionRange(pos,pos)}catch(x){} } });
+document.addEventListener("submit",e=>{ if(e.target.id!=="specAdd") return; e.preventDefault(); const n=$("#spN").value.trim(), v=$("#spV").value.trim(); if(!n||!v) return;
+  S.car.specs=(S.car.specs||[]).concat({id:uidMake(),n:n.slice(0,60),v:v.slice(0,120)}); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Spec added"); });
+document.addEventListener("click",e=>{ const t=e.target.closest("[data-specrm]"); if(!t) return; const i=(S.car.specs||[]).findIndex(s=>s.id===t.dataset.specrm); if(i<0) return;
+  const [g]=S.car.specs.splice(i,1); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Spec deleted",()=>{ S.car.specs.splice(i,0,g); save("car"); render(); }); },true);
+
+/* ---------- Unit converter ---------- */
+const CONV=[
+ ["Torque",[["Nm",1],["ft-lb",1.3558179],["in-lb",0.1129848],["kgm",9.80665]]],
+ ["Length",[["mm",1],["in",25.4]]],
+ ["Volume",[["L",1],["US qt",0.946353],["US gal",3.785412],["Imp gal",4.54609]]],
+ ["Pressure",[["bar",1],["psi",0.0689476],["kPa",0.01]]],
+ ["Temperature",[["°C",1],["°F",1]]],
+ ["Distance",[["mi",1.609344],["km",1]]],
+ ["Fuel economy",[["mpg (US)",1],["L/100 km",1]]]
+];
+const fmtN=x=>!isFinite(x)?"":Math.abs(x)>=100?(Math.round(x*10)/10).toString():(Math.round(x*1000)/1000).toString();
+function convPanel(){
+  return '<div class="panel"><h3>Unit converter</h3><div class="conv">'+CONV.map(([q,us],qi)=>'<div class="cvrow"><span class="cvq">'+q+'</span><div class="cvin">'+us.map(([u],ui)=>'<label><input type="number" inputmode="decimal" step="any" data-cv="'+qi+'|'+ui+'" aria-label="'+esc(q+" in "+u)+'"><span>'+esc(u)+'</span></label>').join("")+'</div></div>').join("")+'</div><p class="pad fine bt">Type in any box. The others in that row update.</p></div>';
+}
+document.addEventListener("input",e=>{
+  const el=e.target; if(!el.dataset||!el.dataset.cv) return;
+  const [qi,ui]=el.dataset.cv.split("|").map(Number), [q,us]=CONV[qi], x=parseFloat(el.value);
+  document.querySelectorAll('[data-cv^="'+qi+'|"]').forEach(o=>{ const oi=+o.dataset.cv.split("|")[1]; if(oi===ui) return;
+    if(!isFinite(x)){ o.value=""; return; }
+    let y;
+    if(q==="Temperature") y=ui===0?x*9/5+32:(x-32)*5/9;
+    else if(q==="Fuel economy") y=x>0?235.2146/x:NaN;
+    else y=x*us[ui][1]/us[oi][1];
+    o.value=fmtN(y); });
+});
+
+/* ---------- Troubleshooting helper (symptoms and causes from Clark's TS-01 to TS-10) ---------- */
+let TS=null, fixQ=""; const fixOut=new Set(), fixOpen=new Set();
+function buildTS(){
+  TS=[]; const dp=new DOMParser();
+  for(let n=1;n<=10;n++){
+    const k="shop-manual/ts-"+String(n).padStart(2,"0")+".htm", pg=PAGES[k]; if(!pg) continue;
+    const root=dp.parseFromString('<div id="r">'+pg.html+'</div>',"text/html").getElementById("r");
+    const names={}; root.querySelectorAll('a[data-a]').forEach(a=>{ if(a.dataset.p===k&&!names[a.dataset.a]) names[a.dataset.a]=a.textContent.replace(/\s+/g," ").trim(); });
+    const aid=a=>a.id.slice(2).replace(/^#/,"");
+    const anchors=[...root.querySelectorAll('a[id^="a-"]')].filter(a=>names[aid(a)]||(a.nextSibling&&a.nextSibling.textContent.trim()));
+    const sys={k,name:cleanTitle(pg.h1||pg.t).replace(/^[A-Z]+-\d+,\s*/,"").replace(/^Troubleshooting\s*-\s*/i,""),syms:[]}, byA=new Map();
+    root.querySelectorAll("table").forEach(tb=>{
+      let a=null; for(const x of anchors){ if(x.compareDocumentPosition(tb)&Node.DOCUMENT_POSITION_FOLLOWING) a=x; else break; }
+      const id=a?aid(a):"_";
+      let nm=names[id]; if(!nm&&a){ let s=a.nextSibling; while(s&&!s.textContent.trim()) s=s.nextSibling; nm=s?s.textContent.replace(/\s+/g," ").trim().replace(/\.$/,""):""; }
+      if(!byA.has(id)){ const sy={id,name:nm||"General",causes:[]}; byA.set(id,sy); sys.syms.push(sy); }
+      const sy=byA.get(id);
+      tb.querySelectorAll("tr").forEach(tr=>{ const td=[...tr.children]; if(td.length<2) return;
+        const txt=td.map(c=>c.textContent.replace(/\s+/g," ").trim());
+        if(/^possible causes?$/i.test(txt[0])) return;
+        const links=[...new Set([...tr.querySelectorAll("a[data-p]")].map(a=>a.dataset.p).filter(p=>PAGES[p]||p.endsWith(".htm")))];
+        sy.causes.push({cause:txt[0].replace(/\s*\d+$/,""),check:td.length>=3?txt[1]:"",links}); });
+    });
+    sys.syms=sys.syms.filter(s=>s.causes.length&&s.name); TS.push(sys);
+  }
+}
+const MORE_FIX=["eng-15","fuel-16","ign-04","cool-01","elect-19","elect-20","hvac-02","dme-05","body-03"];
+function viewFix(){
+  if(!TS) buildTS();
+  const terms=fixQ.toLowerCase().split(/\s+/).filter(Boolean);
+  const sel=TS.find(s=>s.k===S.ui.fixSys)||TS[0]; if(!sel) return '<div class="empty"><strong>Troubleshooting pages aren\'t loaded</strong></div>';
+  const list=terms.length?TS.flatMap(s=>s.syms.filter(y=>terms.every(t=>(y.name+" "+s.name+" "+y.causes.map(c=>c.cause).join(" ")).toLowerCase().includes(t))).map(y=>[s,y])):sel.syms.map(y=>[sel,y]);
+  const symHTML=([s,y])=>{ const key=s.k+"#"+y.id, out=y.causes.filter((c,i)=>fixOut.has(key+"|"+i)).length;
+    return '<details class="panel tqp fixp" data-fixk="'+esc(key)+'"'+(fixOpen.has(key)||list.length===1?' open':'')+'><summary><span>'+(terms.length?'<span class="code">'+esc(s.name)+'</span> ':'')+hl(y.name,terms)+'</span><small>'+(out?out+' of ':'')+y.causes.length+' cause'+(y.causes.length===1?'':'s')+(out?' ruled out':'')+'</small></summary>'+
+      '<ol class="causes">'+y.causes.map((c,i)=>{ const o=fixOut.has(key+"|"+i);
+        return '<li class="cause'+(o?' out':'')+'"><button class="check" type="button" role="checkbox" aria-checked="'+o+'" data-fixout="'+esc(key+"|"+i)+'" aria-label="Ruled out"><span></span></button><div class="body"><span class="t">'+hl(c.cause,terms)+'</span>'+(c.check?'<span class="s">'+esc(c.check)+'</span>':'')+
+          (c.links.length?'<span class="chiprow">'+c.links.map(p=>{ const it=itemFor(p); return '<button class="linkchip" type="button" data-open="'+esc(p)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(it.title)+'</span></button>'; }).join("")+'</span>':'')+'</div></li>'; }).join("")+'</ol>'+
+      '<p class="pad fine bt">In the order Clark lists them. Tick each cause as you rule it out. <button class="linkchip" type="button" data-open="'+esc(s.k)+'">Open '+esc(s.name)+' troubleshooting</button></p></details>'; };
+  return '<p class="lede">Pick a symptom to see its likely causes, what to check, and the procedure for each fix. From Clark\'s troubleshooting guides.</p>'+
+    '<div class="search inline"><input id="fixq" type="search" placeholder="Describe it, e.g. hot start, squeal, pulls" value="'+esc(fixQ)+'" aria-label="Search symptoms" autocomplete="off"></div>'+
+    (terms.length?'':'<div class="chips" role="toolbar" aria-label="Systems">'+TS.map(s=>'<button class="chip" type="button" data-fixsys="'+esc(s.k)+'" aria-pressed="'+(s===sel)+'">'+esc(s.name.replace(/\s*\(.*\)/,"").replace(/^Heating, Ventilation, and Air Conditioning$/,"Heating and A/C"))+'<span class="n">'+s.syms.length+'</span></button>').join("")+'</div>')+
+    (list.length?'<div class="groups">'+list.map(symHTML).join("")+'</div>':'<div class="empty"><strong>No symptom matches “'+esc(fixQ)+'”</strong>Try one word, like “start”, “noise”, “leak” or “pedal”.</div>')+
+    '<div class="panel"><h3>More troubleshooting in the manual</h3><ul class="rows">'+MORE_FIX.map(c=>rowHTML(itemFor("shop-manual/"+c+".htm"),{})).join("")+'</ul></div>';
+}
+document.addEventListener("toggle",e=>{ const d=e.target; if(d.dataset&&d.dataset.fixk){ if(d.open) fixOpen.add(d.dataset.fixk); else fixOpen.delete(d.dataset.fixk); } },true);
+document.addEventListener("click",e=>{ const t=e.target.closest("[data-fixsys],[data-fixout]"); if(!t) return; const y=window.scrollY;
+  if(t.dataset.fixsys){ S.ui.fixSys=t.dataset.fixsys; lsSet("ui",S.ui); render(); return; }
+  const k=t.dataset.fixout; if(fixOut.has(k)) fixOut.delete(k); else fixOut.add(k); render(); window.scrollTo(0,y); const b=document.querySelector('[data-fixout="'+CSS.escape(k)+'"]'); if(b) b.focus({preventScroll:true}); },true);
+document.addEventListener("input",e=>{ if(e.target.id!=="fixq") return; fixQ=e.target.value; const pos=e.target.selectionStart; render(); const n=$("#fixq"); if(n){ n.focus(); try{n.setSelectionRange(pos,pos)}catch(x){} } });
+
+/* ---------- Tools each job needs (from the Tools list on each procedure) ---------- */
+const toolsCache=new Map();
+function toolsFor(key){
+  if(toolsCache.has(key)) return toolsCache.get(key);
+  let out=[]; const pg=PAGES[key];
+  if(pg&&/\btools?\b/i.test(pg.text)){
+    const root=new DOMParser().parseFromString('<div id="r">'+pg.html+'</div>',"text/html").getElementById("r");
+    const head=[...root.querySelectorAll("b,u,strong,h3,h4")].find(b=>/^\s*(special\s+)?tools?(\s+(needed|required))?\s*:?\s*$/i.test(b.textContent));
+    if(head){
+      const w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT); w.currentNode=head; let n;
+      while((n=w.nextNode())){
+        if(head.contains(n)) continue;
+        if(n.tagName==="UL"){ out=[...n.querySelectorAll(":scope > li")].map(li=>ownText(li)).filter(Boolean); break; }
+        if(n.tagName==="OL"||n.tagName==="TABLE") break;
+        if(/^(B|U|STRONG|H3|H4)$/.test(n.tagName)&&n.textContent.trim().length>2&&!/^\s*(special\s+)?tools?/i.test(n.textContent)) break;
+      }
+    }
+  }
+  toolsCache.set(key,out); return out;
+}
+const toolNorm=t=>t.toLowerCase().replace(/\(.*?\)/g,"").replace(/\s+/g," ").trim();
+function toolsBox(key){
+  const L=toolsFor(key); if(!L.length) return "";
+  const have=new Set(S.steps["tools|"+key]||[]);
+  return '<details class="panel toolsbox"'+(have.size&&have.size<L.length?' open':'')+'><summary><span>'+ICON.wrench+' What you\'ll need</span><small>'+(have.size?have.size+' of ':'')+L.length+' item'+(L.length===1?'':'s')+(have.size?' ready':'')+'</small></summary><ul class="tlist">'+
+    L.map((t,i)=>'<li><label class="tick"><input type="checkbox" data-tool="'+i+'"'+(have.has(i)?' checked':'')+'> '+esc(t)+'</label></li>').join("")+'</ul><p class="pad fine bt">Tick each one as you set it out. From the Tools list on this page.</p></details>';
+}
+document.addEventListener("change",e=>{ const el=e.target; if(!el.dataset||el.dataset.tool==null||!current) return;
+  const k="tools|"+current.key, s=new Set(S.steps[k]||[]), i=+el.dataset.tool; if(el.checked) s.add(i); else s.delete(i);
+  if(s.size) S.steps[k]=[...s].sort((a,b)=>a-b); else delete S.steps[k]; save("steps");
+  const sm=el.closest("details").querySelector("summary small"), L=toolsFor(current.key).length; if(sm) sm.textContent=(s.size?s.size+" of ":"")+L+" item"+(L===1?"":"s")+(s.size?" ready":""); });
+function projectToolsPanel(){
+  const open=S.tasks.filter(t=>!t.done&&t.k&&PAGES[t.k]), m=new Map();
+  open.forEach(t=>toolsFor(t.k).forEach(x=>{ const n=toolNorm(x); if(!n) return; if(!m.has(n)) m.set(n,{name:x,jobs:new Set()}); m.get(n).jobs.add(t.k); }));
+  if(!m.size) return "";
+  const have=new Set(S.steps["@tools"]||[]), L=[...m].sort((a,b)=>b[1].jobs.size-a[1].jobs.size||a[0].localeCompare(b[0]));
+  return '<details class="panel tqp"><summary><span>Tools for your to-do jobs</span><small>'+L.length+'</small></summary><p class="pad fine bb">Everything the procedures for your open jobs list under Tools, most-used first. Tick what you already have.</p><ul class="rows">'+
+    L.map(([n,v])=>'<li class="row"><label class="main static tick"><input type="checkbox" data-ptool="'+esc(n)+'"'+(have.has(n)?' checked':'')+'><span class="t">'+esc(v.name)+'</span><span class="s">'+[...v.jobs].map(k=>'<span class="code">'+esc(itemFor(k).code)+'</span>').join(" ")+'</span></label></li>').join("")+'</ul></details>';
+}
+document.addEventListener("change",e=>{ const el=e.target; if(!el.dataset||el.dataset.ptool==null) return; const s=new Set(S.steps["@tools"]||[]); if(el.checked) s.add(el.dataset.ptool); else s.delete(el.dataset.ptool); if(s.size) S.steps["@tools"]=[...s]; else delete S.steps["@tools"]; save("steps"); });
+
+/* ---------- Fuel log ---------- */
+function fuelStats(){
+  const F=S.fuel.filter(f=>f.miles!=null&&+f.gal>0).slice().sort((a,b)=>a.miles-b.miles||(a.date||"").localeCompare(b.date||""));
+  const mpg=new Map(); let prev=null, gal=0, totMi=0, totGal=0;
+  F.forEach(f=>{ if(prev){ gal+=+f.gal; if(f.full!==false){ const mi=f.miles-prev.miles; if(mi>0&&gal>0){ mpg.set(f.id,mi/gal); totMi+=mi; totGal+=gal; } prev=f; gal=0; } } else if(f.full!==false){ prev=f; gal=0; } });
+  const vals=F.filter(f=>mpg.has(f.id)).map(f=>mpg.get(f.id)), cost=S.fuel.reduce((a,f)=>a+(+f.cost||0),0), gals=S.fuel.reduce((a,f)=>a+(+f.gal||0),0);
+  const last=vals.length?vals[vals.length-1]:null, before=vals.slice(0,-1), avgBefore=before.length?before.reduce((a,b)=>a+b,0)/before.length:null;
+  const span=F.length>1?F[F.length-1].miles-F[0].miles:0;
+  return {mpg,avg:totGal?totMi/totGal:null,last,drop:last&&avgBefore&&before.length>=2&&last<avgBefore*0.85?Math.round((1-last/avgBefore)*100):0,cost,gals,perMile:span>0&&cost?cost/span:null};
+}
+function viewFuel(){
+  const st=fuelStats(), E=S.fuel.slice().sort((a,b)=>(b.miles||0)-(a.miles||0)||(b.date||"").localeCompare(a.date||""));
+  const f1=x=>x==null?"–":(Math.round(x*10)/10).toString();
+  return cells("fuel",[
+    ["stats","Mileage",'<div class="panel"><h3>Fuel economy</h3><div class="pad"><div class="money"><div><span class="lbl">Last tank</span><span class="amt">'+f1(st.last)+'<small> mpg</small></span></div><div><span class="lbl">Average</span><span class="amt muted">'+f1(st.avg)+'<small> mpg</small></span></div><div><span class="lbl">Fuel cost per mile</span><span class="amt muted">'+(st.perMile?"$"+st.perMile.toFixed(2):"–")+'</span></div></div>'+
+      (st.drop?'<div class="fit no">Your last tank was '+st.drop+'% below your average. That can be a sticking brake, low tire pressure, a vacuum leak or a failing oxygen or temperature sensor. <button class="linkchip" type="button" data-gogarage="fix">Troubleshoot</button></div>':'')+
+      '<p class="fine">MPG is worked out between full fill-ups, in US gallons. Spent on fuel: '+money(st.cost)+' for '+f1(st.gals)+' gal.</p></div></div>'],
+    ["add","Add a fill-up",'<form class="panel pform" id="addFuel"><h3>Add a fill-up</h3><div class="form">'+
+      '<label>Date<input id="fDate" type="date" value="'+esc(today())+'" required></label>'+
+      '<label>Odometer<input id="fMiles" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" required></label>'+
+      '<label>Gallons<input id="fGal" type="number" inputmode="decimal" min="0" step="0.001" placeholder="e.g. 14.2" required></label>'+
+      '<label>Total cost<input id="fCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>'+
+      '<label class="tick wide"><input type="checkbox" id="fFull" checked> Filled the tank to full</label>'+
+      '<label class="wide">Note<input id="fNote" type="text" maxlength="120" placeholder="e.g. 93 octane, mostly highway"></label>'+
+      '<button class="btn primary wide" type="submit">'+ICON.plus+'Add fill-up</button></div></form>'],
+    ["hist","Fill-ups",'<div class="panel"><h3>Fill-ups<small>'+E.length+'</small></h3>'+(E.length?'<ul class="rows">'+E.map(f=>'<li class="task"><div class="body" style="padding-left:10px"><span class="t">'+(st.mpg.has(f.id)?'<b>'+f1(st.mpg.get(f.id))+' mpg</b> · ':'')+f1(+f.gal)+' gal'+(f.cost?' · '+money(+f.cost):'')+(f.full===false?' · partial':'')+'</span><span class="s"><span class="code">'+esc(fmtDate(f.date))+'</span>'+(f.miles!=null?'<span>'+num(f.miles)+' mi</span>':'')+(f.cost&&f.gal?'<span>$'+(f.cost/f.gal).toFixed(2)+'/gal</span>':'')+(f.note?'<span>'+esc(f.note)+'</span>':'')+'</span></div><button class="iconbtn" type="button" data-fdel="'+esc(f.id)+'" aria-label="Delete fill-up">'+ICON.x+'</button></li>').join("")+'</ul>':'<p class="pad fine">No fill-ups yet. Log two full tanks to see your MPG.</p>')+'</div>']
+  ]);
+}
+document.addEventListener("submit",e=>{ if(e.target.id!=="addFuel") return; e.preventDefault();
+  const miles=Math.max(0,parseInt($("#fMiles").value,10)||0), gal=Math.max(0,+$("#fGal").value||0); if(!gal) return;
+  S.fuel.push({id:uidMake(),date:$("#fDate").value||today(),miles,gal:Math.round(gal*1000)/1000,cost:$("#fCost").value===""?null:Math.max(0,+$("#fCost").value),full:$("#fFull").checked,note:$("#fNote").value.trim().slice(0,120),at:Date.now()});
+  if(miles>(+S.car.miles||0)){ S.car.miles=miles; save("car"); }
+  save("fuel"); render(); const st=fuelStats(), f=S.fuel[S.fuel.length-1]; toast(st.mpg.has(f.id)?"Logged: "+(Math.round(st.mpg.get(f.id)*10)/10)+" mpg":"Fill-up logged"); });
+document.addEventListener("click",e=>{ const t=e.target.closest("[data-fdel]"); if(!t) return; const i=S.fuel.findIndex(x=>x.id===t.dataset.fdel); if(i<0) return;
+  const [g]=S.fuel.splice(i,1); save("fuel"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Fill-up deleted",()=>{ S.fuel.splice(i,0,g); save("fuel"); render(); }); },true);
+
+/* ---------- Build report: one page to print, save as PDF, or keep as a file ---------- */
+async function photoData(owner,max,n){
+  const out=[]; try{ for(const p of (await phList(owner)).slice(0,n)){ try{ const b=await shrinkPhoto(p.blob,max,0.72); out.push("data:image/jpeg;base64,"+await b64(b)); }catch(e){} } }catch(e){} return out;
+}
+async function buildReport(withPhotos){
+  const c=S.car, d=decodeVin(c.vin), jm=jobMoney(); if(!OPTS) buildOpts();
+  const H=s=>esc(s), done=S.tasks.filter(t=>t.done).sort((a,b)=>(a.doneAt||0)-(b.doneAt||0)), open=S.tasks.filter(t=>!t.done);
+  const imgs=a=>a.length?'<div class="ph">'+a.map(u=>'<img src="'+u+'" alt="">').join("")+'</div>':'';
+  const carPh=withPhotos?await photoData(own("car"),1000,2):[];
+  let jobs="";
+  for(const t of done){
+    let ph="";
+    if(withPhotos){ const tp=await photoData("t:"+t.id,700,2); let b=[],a=[]; if(t.k){ b=await photoData(own("wp:"+t.k+":before"),700,2); a=await photoData(own("wp:"+t.k+":after"),700,2); }
+      ph=(b.length||a.length?'<div class="ba">'+(b.length?'<div><b>Before</b>'+imgs(b)+'</div>':'')+(a.length?'<div><b>After</b>'+imgs(a)+'</div>':'')+'</div>':'')+imgs(tp); }
+    const it=t.k&&itemFor(t.k);
+    jobs+='<tr><td>'+H(t.doneAt?new Date(t.doneAt).toLocaleDateString():"")+'</td><td><b>'+H(t.text)+'</b>'+(it&&it.code?' <span class="code">'+H(it.code)+'</span>':'')+ph+'</td><td class="n">'+(t.cost?H(money(+t.cost)):"")+'</td></tr>';
+  }
+  const log=S.log.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  const bought=S.parts.filter(p=>p.bought), fs=fuelStats();
+  const css='body{font:14px/1.45 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#16181d;background:#fff;max-width:820px;margin:0 auto;padding:28px 20px}h1{font-size:28px;margin:0}h2{font-size:17px;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #c8102e}.sub{color:#555;margin:2px 0 14px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:6px 6px;text-align:left;vertical-align:top}th{font-size:12px;color:#555;text-transform:uppercase;letter-spacing:.04em}.n{text-align:right;white-space:nowrap}.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#555}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0}.kv dt{color:#555}.kv dd{margin:0}.ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ph img{width:150px;height:110px;object-fit:cover;border-radius:4px}.hero img{width:100%;max-height:360px;object-fit:cover;border-radius:6px;margin:6px 0 10px}.hero{display:grid;gap:8px}.ba{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}.ba b{font-size:12px;color:#555}.tot{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0}.tot div b{display:block;font-size:22px}.foot{margin-top:30px;color:#777;font-size:12px}@media print{body{padding:0}h2{break-after:avoid}tr,.ph{break-inside:avoid}}';
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+H((c.name||carLabel())+" build report")+'</title><style>'+css+'</style></head><body>'+
+    '<h1>'+H(c.name||(c.year+" "+(MODEL_NAME[c.model]||"944")))+'</h1><p class="sub">'+H(c.year+" "+(MODEL_NAME[c.model]||""))+(c.miles?" · "+num(c.miles)+" miles":"")+' · Report made '+H(new Date().toLocaleDateString())+'</p>'+
+    (carPh.length?'<div class="hero">'+carPh.map(u=>'<img src="'+u+'" alt="">').join("")+'</div>':'')+
+    '<dl class="kv">'+(c.vin?'<dt>VIN</dt><dd class="code">'+H(String(c.vin).toUpperCase())+'</dd>':'')+(d&&d.ok?'<dt>Built</dt><dd>'+H((d.year||"")+", "+d.plant)+'</dd>':'')+(c.paint?'<dt>Paint code</dt><dd>'+H(c.paint)+'</dd>':'')+(c.interior?'<dt>Interior code</dt><dd>'+H(c.interior)+'</dd>':'')+'</dl>'+
+    ((c.opts||[]).length?'<h2>Factory options</h2><table>'+(c.opts||[]).map(optKey).map(k=>'<tr><td class="code">M'+H(k)+'</td><td>'+H(OPTS.get(k)||"")+'</td></tr>').join("")+'</table>':'')+
+    '<h2>Summary</h2><div class="tot"><div>Jobs finished<b>'+done.length+'</b></div><div>Spent on finished jobs<b>'+H(money(jm.spent))+'</b></div><div>Service log entries<b>'+S.log.length+'</b></div>'+(fs.avg?'<div>Average fuel economy<b>'+(Math.round(fs.avg*10)/10)+' mpg</b></div>':'')+'</div>'+
+    (done.length?'<h2>Work done</h2><table><tr><th>Date</th><th>Job</th><th class="n">Cost</th></tr>'+jobs+'</table>':'')+
+    (log.length?'<h2>Service log</h2><table><tr><th>Date</th><th>Miles</th><th>Work</th><th class="n">Cost</th></tr>'+log.map(l=>'<tr><td>'+H(fmtDate(l.date))+'</td><td>'+(l.miles?num(l.miles):"")+'</td><td>'+H(l.what)+'</td><td class="n">'+(l.cost?H(money(+l.cost)):"")+'</td></tr>').join("")+'</table>':'')+
+    (bought.length?'<h2>Parts installed or bought</h2><table><tr><th>Part</th><th>Part number</th><th class="n">Qty</th><th class="n">Price</th></tr>'+bought.map(p=>'<tr><td>'+H(p.name)+'</td><td class="code">'+H(p.pn||"")+'</td><td class="n">'+(p.qty||1)+'</td><td class="n">'+(p.price!==""&&p.price!=null?H(money(+p.price)):"")+'</td></tr>').join("")+'</table>':'')+
+    (open.length?'<h2>Still planned</h2><table>'+open.map(t=>'<tr><td>'+H(t.text)+'</td><td class="n">'+(t.cost?H(money(+t.cost))+" est.":"")+'</td></tr>').join("")+'</table>':'')+
+    '<p class="foot">Made with 944 Shop Companion, built on Clark\'s Garage (clarks-garage.com) by the late Clark Fletcher.</p></body></html>';
+}
+async function openReport(){
+  toast("Making your report…");
+  let html; try{ html=await buildReport(true); }catch(e){ toast("Couldn't make the report"); return; }
+  const o=document.createElement("div"); o.className="sheet rsheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Build report");
+  const canPrint=(IN_APP&&window.ShopApp&&window.ShopApp.printHtml)||!IN_ARTIFACT;
+  o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Build report</p><h3>'+esc(S.car.name||carLabel())+'</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
+    '<iframe class="rframe" title="Report preview"></iframe>'+
+    '<div class="row-actions sfoot">'+(canPrint?'<button class="btn primary" type="button" id="rptPrint">Print or save as PDF</button>':'')+'<button class="btn'+(canPrint?'':' primary')+'" type="button" id="rptSave">'+ICON.down+'Save report file</button><button class="btn" type="button" data-sclose>Close</button></div>'+
+    (canPrint?'':'<p class="fine">To make a PDF, save the file, open it in a browser and print it.</p>')+'</div>';
+  document.body.appendChild(o); document.body.style.overflow="hidden";
+  const fr=o.querySelector("iframe"); fr.srcdoc=html;
+  const close=()=>{ o.remove(); document.body.style.overflow=""; };
+  o.addEventListener("click",e=>{ if(e.target===o||e.target.closest("[data-sclose]")) close(); });
+  o.addEventListener("keydown",e=>{ if(e.key==="Escape"||(IS_TV&&e.key==="Backspace")){ e.preventDefault(); close(); } });
+  const name=((S.car.name||"944")+" build report "+today()).replace(/[^\w\- ]+/g,"").replace(/\s+/g,"-")+".html";
+  const pb=o.querySelector("#rptPrint"); if(pb) pb.onclick=()=>{ if(IN_APP&&window.ShopApp&&window.ShopApp.printHtml){ window.ShopApp.printHtml(name.replace(/\.html$/,""),html); return; } try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast("Printing isn't available here. Save the file instead."); } };
+  o.querySelector("#rptSave").onclick=async()=>{
+    if(IN_APP&&window.ShopApp&&window.ShopApp.saveFile){ window.ShopApp.saveFile(name,"text/html",html); return; }
+    if(IN_ARTIFACT){ try{ const dl=await window.claude.use("downloads"); if(dl){ await dl.save({filename:name,data:html}); toast("Report saved"); return; } }catch(e){ if(e&&e.code==="declined") return; toast("Couldn't save the file here"); return; } }
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([html],{type:"text/html"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); toast("Report saved to Downloads"); };
+  setTimeout(()=>{ const b=o.querySelector("#rptPrint,#rptSave"); if(b) b.focus({preventScroll:true}); },60);
+}
+function reportPanel(){
+  return '<div class="panel"><h3>Build report</h3><div class="pad col"><p class="fine">One page with your car, VIN and factory options, every finished job with its cost and before and after photos, the service log, parts and fuel economy. Print it, save it as a PDF, or keep the file with the car\'s records.</p><div><button class="btn" type="button" id="rptOpen">'+ICON.note+'Make build report</button></div></div></div>';
+}
+document.addEventListener("click",e=>{ if(e.target.closest("#rptOpen")) openReport(); },true);
 
 /* ---------- Navigation ---------- */
 let current=null; // {key, anchor} when reading a page

@@ -1,0 +1,79 @@
+# 944 Shop Companion
+
+An offline, phone-friendly reader for the **Clark's Garage** Porsche 944 shop manual
+([clarks-garage.com](https://clarks-garage.com/)).
+
+Clark's Garage was created by **Clark Fletcher**, who wrote, photographed and organized most of its
+procedures himself, with help from fellow owners. Clark passed away in the fall of 2017. The site is
+kept online by its current owner in his memory. This app exists so his work stays easy to use in the
+garage, even with no signal.
+
+> **Content credit and permission.** All articles, photos and diagrams in this app are
+> © Clark Fletcher / Clark's Garage and its contributors, and are used with the written permission of
+> the site's current owner. See [CONTENT-NOTICE.md](CONTENT-NOTICE.md). The MIT License covers the app's
+> code only.
+
+## What it does
+
+- **Every page of the site, offline**: about 240 pages with every photo and diagram, plus the parts
+  catalog PDFs. Once installed, it works in airplane mode.
+- **Shop manual by chapter**: Engine, Fuel & Ignition, Electrical, Body, Transmission & Clutch,
+  Brakes & Suspension, Troubleshooting, Miscellaneous, with the site's section codes (ENG-05, COOL-07…).
+- **Search inside every page**, by part name, section code, or your own notes.
+- **Saved pages, recently read, and personal notes** on any page.
+- **Project checklist** for a restoration, with common 944 jobs linked to their procedures.
+- **My car filter**: dims or hides pages for other models (Turbo, 16V, pre-1985.5).
+- Tap any photo or diagram to zoom.
+
+Not included: the site's forum and chat room.
+
+## Install on a phone or tablet
+
+Open the app's web address (GitHub Pages, below), then:
+
+- **iPhone / iPad (Safari):** Share → *Add to Home Screen*.
+- **Android (Chrome):** ⋮ menu → *Install app*.
+
+The first visit stores the manual on the device (about 40 MB). Parts catalog PDFs are stored the first
+time each one is opened. Saved pages, notes and the job list are kept on the device.
+
+## Hosting
+
+It's a static site with no build step needed to serve it. Turn on **GitHub Pages** for the `main`
+branch (Settings → Pages → Deploy from branch → `main` / root). Any static host works, including
+clarks-garage.com itself: copy the repository's files into a folder there.
+
+## Updating the content
+
+```bash
+tools/build.sh            # politely mirrors clarks-garage.com into ./mirror, then rebuilds
+tools/build.sh /path/to/existing/mirror   # rebuild from a mirror you already have
+```
+
+This runs:
+
+1. `tools/build_content.py`: cleans each page (removes old layout markup, keeps text, tables, photos
+   and links), rewrites links to work inside the app, and writes `data/pages.json`, `data/files.json`
+   and `content/`.
+2. `tools/make_shells.py`: writes `index.html` (the installable app) and `artifact.html`.
+3. `tools/make_sw.py`: writes `sw.js`, the service worker that stores everything for offline use.
+
+Requires Python 3 with `beautifulsoup4` and `lxml`, and `wget`.
+
+## Code layout
+
+| File | What it is |
+| --- | --- |
+| `index.html` | App shell for the installable web app |
+| `app.js` | The app: table of contents, reader, search, saved pages, notes, project list |
+| `app.css` | Styles (light and dark) |
+| `sw.js` | Service worker (generated) |
+| `data/pages.json` | Every page's cleaned HTML and plain text (generated) |
+| `content/` | Photos, diagrams and PDFs from the site (generated) |
+| `fonts/` | Barlow Condensed, Inter, JetBrains Mono (SIL Open Font License) |
+| `tools/` | Mirror and build scripts |
+
+## License
+
+Code: [MIT](LICENSE). Content: © Clark Fletcher / Clark's Garage, used with permission
+([CONTENT-NOTICE.md](CONTENT-NOTICE.md)). Fonts: SIL Open Font License 1.1.

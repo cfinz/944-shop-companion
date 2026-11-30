@@ -32,6 +32,9 @@ garage, even with no signal.
 - **Name your build** under the title.
 - **First-run setup**: model year, model (944, S, S2, Turbo, Turbo S, 924S), mileage, build name and
   photos of the car. All of it can be changed later in **Settings** (gear button).
+- **Job costs**: add a cost to any project job. The Project card shows money spent on finished jobs,
+  estimates for open ones, and money-pit achievements (with a photo) at $25, $100, $500, $1k, $5k, $10k.
+- **Light / dark** switch at the top, or match the device.
 - **Suggested jobs** on the Project tab, from Porsche's maintenance schedule (as given in Clark's
   Maintenance Schedule) for the car's mileage, checked against the service log.
 - Tap any photo or diagram to open it full screen: pinch or double-tap to zoom, drag to move. On TV,

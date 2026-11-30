@@ -87,14 +87,15 @@ function itemFor(key){
 }
 
 /* ---------- State ---------- */
-const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint"];
-const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
+const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach"];
+const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ach:{},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
 const S=JSON.parse(JSON.stringify(DEF));
 function lsGet(k){try{const v=localStorage.getItem("cg944:"+k);return v?JSON.parse(v):null}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem("cg944:"+k,JSON.stringify(v))}catch(e){}}
 [...KEYS,"ui"].forEach(k=>{const v=lsGet(k); if(v!=null) S[k]=v;});
 if(!S.car||typeof S.car!=="object") S.car=JSON.parse(JSON.stringify(DEF.car));
-["parts","log"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
+["parts","log"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint","ach"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
+if(S.ui&&S.ui.theme) document.documentElement.setAttribute("data-theme",S.ui.theme);
 
 /* ---------- Optional account sync (only inside a Claude artifact) ---------- */
 let db=null, uid=null, sync="local";
@@ -247,18 +248,23 @@ function viewProject(){
   const taskRow=t=>{const it=t.k&&itemFor(t.k);return '<li class="task'+(t.done?' done':'')+'">'+
     '<button class="check" type="button" role="checkbox" aria-checked="'+!!t.done+'" data-toggle="'+esc(t.id)+'" aria-label="Mark done"><span></span></button>'+
     '<div class="body"><span class="t">'+esc(t.text)+'</span>'+(it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+(t.done&&t.doneAt?'<span style="font-size:12px;color:var(--muted)">Done '+esc(new Date(t.doneAt).toLocaleDateString())+'</span>':'')+
-    ((phCounts.get("t:"+t.id)||openTaskPh.has(t.id))?stripHTML("t:"+t.id):'')+'</div>'+
+    costChip(t)+((phCounts.get("t:"+t.id)||openTaskPh.has(t.id))?stripHTML("t:"+t.id):'')+'</div>'+
     '<button class="iconbtn'+(phCounts.get("t:"+t.id)?' on':'')+'" type="button" data-tph="'+esc(t.id)+'" aria-label="Photos for this job">'+ICON.cam+'</button>'+
     '<button class="iconbtn" type="button" data-del="'+esc(t.id)+'" aria-label="Delete job">'+ICON.x+'</button></li>'};
+  const jm=jobMoney(), nextAch=ACH.find(a=>!S.ach[a.amt]);
   const starterLeft=STARTER.filter(([txt])=>!T.some(t=>t.text===txt));
   return '<section class="view">'+
     '<div><p class="eyebrow">Restoration</p><h2 class="sec">Project</h2></div>'+
-    '<div class="progress"><div class="nums"><span class="big">'+done+'<span style="color:var(--muted);font-size:22px"> / '+T.length+'</span></span><span id="syncwrap"></span></div><div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div><span style="font-size:13px;color:var(--muted)">'+(T.length?pct+'% of jobs done':'Add the jobs you plan to do on the car')+'</span></div>'+
+    '<div class="progress"><div class="nums"><span class="big">'+done+'<span style="color:var(--muted);font-size:22px"> / '+T.length+'</span></span><span id="syncwrap"></span></div><div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div><span style="font-size:13px;color:var(--muted)">'+(T.length?pct+'% of jobs done':'Add the jobs you plan to do on the car')+'</span>'+
+      '<div class="money"><div><span class="lbl">Spent on finished jobs</span><span class="amt">'+money(jm.spent)+'</span></div><div><span class="lbl">Still to spend (estimates)</span><span class="amt muted">'+money(jm.pending)+'</span></div><div><span class="lbl">Project total</span><span class="amt muted">'+money(jm.spent+jm.pending)+'</span></div></div>'+
+      (nextAch?'<span class="fine">Next achievement at '+money(nextAch.amt)+': '+money(nextAch.amt-jm.spent)+' to go. Tap “Add cost” on a job to track what it cost.</span>':'<span class="fine">Every achievement unlocked. The car is now officially a lifestyle.</span>')+
+    '</div>'+
     '<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+
     '<div class="groups">'+
       suggestPanel()+
       '<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'+
       (closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')+
+      achPanel()+
       (starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')+
     '</div>'+
     '<details class="help"><summary>Install on your phone or tablet</summary><div>'+
@@ -543,7 +549,7 @@ function viewLog(){
 }
 
 /* ---------- Export and backup ---------- */
-const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint"];
+const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach"];
 let bkPhotos=true;
 function viewBackup(){
   let n=0; phCounts.forEach(v=>n+=v);
@@ -581,6 +587,7 @@ async function restoreBackup(file){
   ["tasks","parts","log"].forEach(k=>{ if(Array.isArray(d[k])) S[k]=byId(S[k],d[k]); });
   if(d.steps&&typeof d.steps==="object") Object.keys(d.steps).forEach(k=>{ S.steps[k]=[...new Set((S.steps[k]||[]).concat(d.steps[k]||[]))].sort((a,b2)=>a-b2); });
   if(d.maint&&typeof d.maint==="object") S.maint=Object.assign({},d.maint,S.maint);
+  if(d.ach&&typeof d.ach==="object") S.ach=Object.assign({},d.ach,S.ach);
   if(d.car&&typeof d.car==="object"){ const c=S.car; if(!c.name&&d.car.name) c.name=d.car.name; if((+d.car.miles||0)>(+c.miles||0)) c.miles=+d.car.miles; if(d.car.model) c.model=d.car.model; if(d.car.year) c.year=d.car.year; }
   DATA_KEYS.forEach(k=>save(k));
   let n=0; for(const p of (b.photos||[])){ try{ const bin=atob(p.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
@@ -692,7 +699,8 @@ function viewSettings(){
       '<div class="pad">'+stripHTML("car","Photos of the car")+'</div>'+
       '<div class="pad col"><label class="tick"><input type="checkbox" id="fitOnly"'+(S.car.fitOnly?' checked':'')+'> Hide pages that don\'t apply to my car</label>'+
       '<p class="fine">Pages for other models (Turbo-only, 16V-only, pre-1985.5) are dimmed, or hidden if you tick the box. Changes save as you make them.</p></div></form>'+
-    '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label></div></div>'+
+    '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label>'+
+      '<label class="tick">Colors <select id="setTheme" class="sel"><option value=""'+(!S.ui.theme?' selected':'')+'>Match my device</option><option value="light"'+(S.ui.theme==="light"?' selected':'')+'>Light</option><option value="dark"'+(S.ui.theme==="dark"?' selected':'')+'>Dark</option></select></label></div></div>'+
     '<div class="panel"><h3>Your data</h3><div class="pad col"><p class="fine">Save everything to a file, or restore from one.</p><div class="row-actions"><button class="btn" type="button" data-gogarage="backup">'+ICON.down+'Backup and restore</button><button class="btn" type="button" id="rerunSetup">Run first-time setup again</button></div></div></div>'+
     '</div>'+creditLine()+
   '</section>';
@@ -741,8 +749,75 @@ document.addEventListener("submit",e=>{
 document.addEventListener("change",e=>{
   const id=e.target.id||"";
   if(/^st(Year|Model|Miles|Name)$/.test(id)){ readCarForm("st"); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Saved"); }
+  if(id==="setTheme"){ S.ui.theme=e.target.value||null; lsSet("ui",S.ui); applyTheme(); }
   if(id==="setGarage"){ S.ui.garage=e.target.checked; lsSet("ui",S.ui); applyGarage(); }
 });
+
+/* ---------- Money on jobs, and money-pit achievements ---------- */
+const ACH=[
+ {amt:25,title:"Gateway Wrench",joke:"That's how it starts. Nobody in history has spent just $25 on a 944.",icon:"🔧"},
+ {amt:100,title:"Benjamin Has Left the Building",joke:"A hundred dollars in, and the car hasn't even noticed.",icon:"💵"},
+ {amt:500,title:"Parts Counter Regular",joke:"The parts guy now knows your name, your VIN and your sigh.",icon:"🧾"},
+ {amt:1000,title:"Four-Figure Club",joke:"A grand in and it still drips. It's not a leak, it's marking its territory.",icon:"🛢️"},
+ {amt:5000,title:"Certified Money Pit",joke:"Porsche: a German word meaning \"there goes the vacation fund.\"",icon:"🕳️"},
+ {amt:10000,title:"Could've Bought Another 944",joke:"Ten grand. You could have bought a second 944. It would also need a timing belt.",icon:"🏆"}
+];
+const jobCost=t=>+t.cost||0;
+function jobMoney(){ let spent=0,pending=0; S.tasks.forEach(t=>{ if(t.done) spent+=jobCost(t); else pending+=jobCost(t); }); return {spent,pending}; }
+let editCost=null, achShowing=false;
+function costChip(t){
+  if(editCost===t.id) return '<form class="costedit" data-costform="'+esc(t.id)+'"><span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="'+(t.cost!=null&&t.cost!==""?esc(t.cost):"")+'" placeholder="'+(t.done?'What it cost':'Estimate')+'" aria-label="Cost of this job"><button class="btn small primary" type="submit">Save</button></form>';
+  return '<button class="costchip'+(t.cost?' has':'')+'" type="button" data-cost="'+esc(t.id)+'">'+(t.cost?money(+t.cost)+(t.done?'':' est.'):'+ Add cost')+'</button>';
+}
+function achPanel(){
+  const got=ACH.filter(a=>S.ach[a.amt]);
+  return '<div class="panel"><h3>Money-pit achievements<small>'+got.length+' / '+ACH.length+'</small></h3><ul class="achs">'+ACH.map(a=>{ const g=S.ach[a.amt];
+    return '<li class="ach'+(g?' got':'')+'"><span class="medal" aria-hidden="true">'+(g?a.icon:'🔒')+'</span><div class="body"><span class="t">'+(g?esc(a.title):'Spend '+money(a.amt)+' to unlock')+'</span>'+
+      (g?'<span class="joke">'+esc(a.joke)+'</span><span class="fine">Unlocked '+esc(new Date(g.at).toLocaleDateString())+' at '+money(a.amt)+'</span>'+stripHTML("ach:"+a.amt):'<span class="fine">'+money(Math.max(0,a.amt-jobMoney().spent))+' to go</span>')+'</div></li>'; }).join("")+'</ul></div>';
+}
+function checkAch(){
+  if(!loaded||!S.car.setup) return;
+  const {spent}=jobMoney(), fresh=ACH.filter(a=>spent>=a.amt&&!S.ach[a.amt]);
+  if(!fresh.length) return;
+  fresh.forEach(a=>S.ach[a.amt]={at:Date.now()}); save("ach");
+  if(!achShowing) showAch(fresh[fresh.length-1]);
+}
+function showAch(a){
+  achShowing=true;
+  const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const o=document.createElement("div"); o.className="achfx"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Achievement unlocked");
+  let rain=""; if(!reduce){ const bits=["💸","💵","🔧","🪙","💰","🔩"]; for(let i=0;i<42;i++) rain+='<i style="left:'+(Math.random()*100).toFixed(1)+'%;animation-delay:'+(Math.random()*1.6).toFixed(2)+'s;animation-duration:'+(2.2+Math.random()*1.8).toFixed(2)+'s;font-size:'+(18+Math.random()*22|0)+'px">'+bits[i%bits.length]+'</i>'; }
+  o.innerHTML='<div class="rain" aria-hidden="true">'+rain+'</div><div class="card"><p class="eyebrow">Achievement unlocked · '+money(a.amt)+' spent</p><div class="big" aria-hidden="true">'+a.icon+'</div><h3>'+esc(a.title)+'</h3><p class="joke">'+esc(a.joke)+'</p>'+
+    '<p class="fine">Mark the moment with a photo of the car as it is now, or of your face when you added up the receipts.</p>'+stripHTML("ach:"+a.amt)+
+    '<div class="row-actions"><button class="btn primary" type="button" id="achClose">Keep wrenching</button></div></div>';
+  document.body.appendChild(o); fillStrips();
+  try{ if(navigator.vibrate) navigator.vibrate([60,40,60]); }catch(e){}
+  const close=()=>{ o.remove(); achShowing=false; const y=window.scrollY; render(); window.scrollTo(0,y); };
+  o.querySelector("#achClose").onclick=close;
+  o.addEventListener("keydown",e=>{ if(e.key==="Escape"||(IS_TV&&e.key==="Backspace")){ e.preventDefault(); close(); } });
+  setTimeout(()=>o.querySelector("#achClose").focus({preventScroll:true}),60);
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-cost]"); if(!t) return;
+  editCost=t.dataset.cost; const y=window.scrollY; render(); window.scrollTo(0,y);
+  const i=document.querySelector('[data-costform="'+editCost+'"] input'); if(i) i.focus();
+},true);
+document.addEventListener("submit",e=>{
+  const f=e.target.closest("[data-costform]"); if(!f) return; e.preventDefault();
+  const tk=S.tasks.find(x=>x.id===f.dataset.costform), v=f.querySelector("input").value;
+  if(tk){ tk.cost=v===""?null:Math.max(0,Math.round(+v*100)/100); save("tasks"); }
+  editCost=null; const y=window.scrollY; render(); window.scrollTo(0,y);
+});
+
+/* ---------- Light / dark switch ---------- */
+function effTheme(){ return S.ui.theme||((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"); }
+function applyTheme(){
+  if(S.ui.theme) document.documentElement.setAttribute("data-theme",S.ui.theme); else document.documentElement.removeAttribute("data-theme");
+  const b=document.getElementById("themeBtn"); if(!b) return; const dark=effTheme()==="dark";
+  b.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode"); b.title=b.getAttribute("aria-label");
+  b.innerHTML=dark?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+}
+document.addEventListener("click",e=>{ if(!e.target.closest("#themeBtn")) return; S.ui.theme=effTheme()==="dark"?"light":"dark"; lsSet("ui",S.ui); applyTheme(); },true);
 
 /* ---------- Navigation ---------- */
 let current=null; // {key, anchor} when reading a page
@@ -765,6 +840,7 @@ function render(){
   const sw=$("#syncwrap"); if(sw) sw.replaceWith(syncEl());
   if(current){ wireReader(); wireSteps(current.key); if(pendingFind){ const f=pendingFind; pendingFind=null; setTimeout(()=>findInDoc(f),40); } }
   fillStrips();
+  checkAch();
 }
 function softRender(k){
   const ta=$("#noteText");
@@ -971,6 +1047,7 @@ Promise.all([
 }).catch(()=>{ $("#main").innerHTML='<div class="empty"><strong>The manual didn\'t load</strong>Check your connection and reload. Once the app is installed, it works offline.</div>'; });
 initSync();
 applyGarage();
+applyTheme();
 phLoadCounts().then(()=>{ if(loaded&&(currentTab()==="project"||currentTab()==="garage")&&!current) { const y=window.scrollY; render(); window.scrollTo(0,y); } });
 if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost") && !window.claude && !IN_APP){
   navigator.serviceWorker.register("sw.js").catch(()=>{});

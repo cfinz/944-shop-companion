@@ -633,7 +633,7 @@ const GTABS=[["car","My car"],["torque","Torque specs"],["specs","Specs"],["fix"
 function viewGarage(){
   const g=GTABS.some(x=>x[0]===S.ui.gtab)?S.ui.gtab:"torque", due=dueCount();
   return '<section class="view">'+
-    '<div class="vhead"><div><p class="eyebrow">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"||g==="fix"?'':arrangeBtn())+'</div>'+
+    '<div class="vhead"><div><p class="eyebrow'+(S.car.name?' carname':'')+'">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"||g==="fix"?'':arrangeBtn())+'</div>'+
     '<div class="chips" role="toolbar" aria-label="Garage tools">'+GTABS.map(([id,n])=>'<button class="chip" type="button" data-gtab="'+id+'" aria-pressed="'+(id===g)+'">'+n+(id==="log"&&due?'<span class="n dot">'+due+'</span>':id==="parts"&&S.parts.length?'<span class="n">'+S.parts.filter(p=>!p.bought).length+'</span>':'')+'</button>').join("")+'</div>'+
     (g==="torque"?viewTorque():g==="car"?viewMyCar():g==="specs"?viewSpecs():g==="fix"?viewFix():g==="fuel"?viewFuel():g==="parts"?viewParts():g==="log"?viewLog():viewBackup())+
     (g==="torque"||g==="fix"||g==="specs"?creditLine():'')+
@@ -722,7 +722,7 @@ function readCarForm(pfx){
 }
 function viewSettings(){
   return '<section class="view">'+
-    '<div><p class="eyebrow">'+esc(S.car.name||carLabel())+'</p><h2 class="sec">Settings</h2></div>'+
+    '<div><p class="eyebrow carname">'+esc(S.car.name||carLabel())+'</p><h2 class="sec">Settings</h2></div>'+
     '<div class="groups">'+fleetPanel()+
     '<form class="panel pform" id="carForm"><h3>'+(fleetList().length>1?'This car':'My car')+'</h3>'+carFields("st",false)+
       '<div class="pad">'+stripHTML(own("car"),"Photos of the car")+'</div>'+
@@ -731,11 +731,40 @@ function viewSettings(){
     '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label>'+
       '<label class="scalerow" for="setScale"><span>Garage mode text size <b id="setScaleVal">'+Math.round(gscale()*100)+'%</b></span><input type="range" id="setScale" min="'+GS_MIN*100+'" max="'+GS_MAX*100+'" step="5" value="'+Math.round(gscale()*100)+'"></label>'+
       '<p class="fine">Tip: hold the garage mode button at the top to change the size from any page.</p>'+
-      '<label class="tick">Colors <select id="setTheme" class="sel"><option value="dark"'+(!S.ui.theme||S.ui.theme==="dark"?' selected':'')+'>Night Shift (dark)</option><option value="light"'+(S.ui.theme==="light"?' selected':'')+'>Light</option><option value="system"'+(S.ui.theme==="system"?' selected':'')+'>Match my device</option></select></label></div></div>'+
+      '<label class="tick">Colors <select id="setTheme" class="sel"><option value="dark"'+(!S.ui.theme||S.ui.theme==="dark"?' selected':'')+'>Night Shift (dark)</option><option value="light"'+(S.ui.theme==="light"?' selected':'')+'>Light</option><option value="system"'+(S.ui.theme==="system"?' selected':'')+'>Match my device</option></select></label>'+
+      '<div class="ncrow"><span>Car name color</span><button class="btn small" type="button" id="nameColorBtn"><span class="swatch" style="background:'+nameColor()+'"></span>'+esc(colorName(nameColor()))+'</button></div></div></div>'+
     '<div class="panel"><h3>Your data</h3><div class="pad col"><p class="fine">Save everything to a file, or restore from one.</p><div class="row-actions"><button class="btn" type="button" data-gogarage="backup">'+ICON.down+'Backup and restore</button><button class="btn" type="button" id="rerunSetup">Run first-time setup again</button></div></div></div>'+
     '</div>'+creditLine()+
   '</section>';
 }
+
+/* ---------- Car name color ---------- */
+const PAINTS=[["Guards Red","#c8102e"],["Indian Red","#b3262b"],["Garnet Red Metallic","#6d1a2a"],["Velvet Red Metallic","#7b2036"],["Cassis Red Metallic","#5c1a35"],["Amethyst Metallic","#5e4b78"],["Black","#151515"],["Grand Prix White","#f1efe6"],
+  ["Linen Grey Metallic","#b5afa1"],["Meteor Metallic","#8f9399"],["Stone Grey Metallic","#7c7d77"],["Kalahari Beige Metallic","#c2ab82"],["Baltic Blue Metallic","#3c516f"],["Diamond Blue Metallic","#a3b6c9"],["Venetian Blue Metallic","#2f4677"],["Granite Green Metallic","#49584b"]];
+const BRIGHTS=[["Amber","#ffb020"],["Orange","#ff7a1a"],["Yellow","#ffd400"],["Lime","#a3e635"],["Green","#22c55e"],["Teal","#14b8a6"],["Cyan","#22d3ee"],["Sky","#38bdf8"],
+  ["Blue","#3b82f6"],["Indigo","#6366f1"],["Violet","#8b5cf6"],["Magenta","#d946ef"],["Pink","#ec4899"],["Rose","#f43f5e"],["White","#ffffff"],["Grey","#9ca3af"]];
+const NAME_DEFAULT="#c8102e";
+const nameColor=()=>/^#[0-9a-f]{6}$/i.test(S.car.nameColor||"")?S.car.nameColor:NAME_DEFAULT;
+const colorName=c=>{ const f=[...PAINTS,...BRIGHTS].find(x=>x[1].toLowerCase()===c.toLowerCase()); return f?f[0]:c; };
+function applyNameColor(){ document.documentElement.style.setProperty("--name-color",nameColor()); }
+function openNameColor(){
+  const cur=nameColor(), sw=([n,c])=>'<button type="button" data-nc="'+c+'" style="background:'+c+'" aria-pressed="'+(c.toLowerCase()===cur.toLowerCase())+'" aria-label="'+esc(n)+'" title="'+esc(n)+'"></button>';
+  const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Name color");
+  o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Name color</p><h3>Pick a color for your car\'s name</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
+    '<p class="ncname" id="ncName">'+esc(colorName(cur))+'</p>'+
+    '<div class="nclist"><p class="eyebrow">944 factory paints, 1982 to 1991</p><div class="ncgrid">'+PAINTS.map(sw).join("")+'</div><p class="fine">Screen shades are close to the real paints, not exact matches.</p></div>'+
+    '<div class="nclist"><p class="eyebrow">More colors</p><div class="ncgrid">'+BRIGHTS.map(sw).join("")+'</div></div>'+
+    '<div class="row-actions sfoot"><button class="btn" type="button" data-nc="'+NAME_DEFAULT+'">Back to Guards Red</button><button class="btn" type="button" data-sclose>Close</button></div></div>';
+  document.body.appendChild(o); const prevOv=document.body.style.overflow; document.body.style.overflow="hidden";
+  const close=()=>{ o.remove(); document.body.style.overflow=prevOv; };
+  o.addEventListener("mouseover",e=>{ const b=e.target.closest("[data-nc]"); if(b&&b.title) $("#ncName").textContent=b.title; });
+  o.addEventListener("click",e=>{ const b=e.target.closest("[data-nc]");
+    if(b){ S.car.nameColor=b.dataset.nc; save("car"); applyNameColor(); const y=window.scrollY; render(); window.scrollTo(0,y); close(); toast("Name color: "+colorName(b.dataset.nc)); return; }
+    if(e.target===o||e.target.closest("[data-sclose]")) close(); });
+  o.addEventListener("keydown",e=>{ if(e.key==="Escape") close(); });
+  const f=o.querySelector('[aria-pressed="true"]')||o.querySelector("[data-nc]"); f.focus();
+}
+document.addEventListener("click",e=>{ if(e.target.closest("#nameColorBtn")) openNameColor(); });
 
 /* ---------- Jobs suggested for the car's mileage ---------- */
 // How much each job matters to the car's health. 3 = critical (the 944 engine is an interference design:
@@ -1143,7 +1172,7 @@ function viewMyCar(){
   const terms=optQ.toLowerCase().split(/\s+/).filter(Boolean);
   const found=terms.length?[...OPTS].filter(([k,v])=>terms.every(t=>(k+" m"+k+" "+v).toLowerCase().includes(t))).slice(0,30):[];
   return cells("mycar",[
-    ["id","Car and VIN",'<div class="panel"><h3>'+esc(c.name||carLabel())+'</h3><div class="pad col">'+stripHTML(own("car"))+
+    ["id","Car and VIN",'<div class="panel"><h3 class="carname">'+esc(c.name||carLabel())+'</h3><div class="pad col">'+stripHTML(own("car"))+
       '<dl class="kv"><dt>Model</dt><dd>'+esc(c.year+" "+(MODEL_NAME[c.model]||""))+'</dd>'+(c.miles?'<dt>Odometer</dt><dd>'+num(c.miles)+' mi</dd>':'')+(c.paint?'<dt>Paint code</dt><dd>'+esc(c.paint)+'</dd>':'')+(c.interior?'<dt>Interior code</dt><dd>'+esc(c.interior)+'</dd>':'')+'</dl>'+
       (c.vin?'<p class="lbl2">VIN <span class="code">'+esc(String(c.vin).toUpperCase())+'</span></p>'+vinRows(d):'<p class="fine">Add your VIN in <button class="linkchip" type="button" data-tab-go="settings">Settings</button> to decode it. It\'s on the driver\'s side of the dash, seen through the windshield.</p>')+
       (d&&d.ok?'<p class="fine">The VIN gives the model, year and plant. It doesn\'t list trim or packages. Those are on the car\'s option sticker, below.</p>':'')+
@@ -1450,7 +1479,7 @@ function render(){
   document.querySelectorAll("nav.tabs a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===tab&&!q&&!current?"page":"false"));
   $("#qclear").hidden=!q;
   $("#carchip").textContent=carLabel();
-  const bn=$("#buildName"); if(bn && document.activeElement!==bn) bn.value=S.car.name||"";
+  const bn=$("#buildName"); if(bn && document.activeElement!==bn) bn.value=S.car.name||""; applyNameColor();
   let html;
   if(!loaded) html='<div class="loading">Loading the shop manual…</div>';
   else if(current) html=viewReader(current.key,current.anchor);

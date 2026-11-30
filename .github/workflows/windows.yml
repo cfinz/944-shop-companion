@@ -40,12 +40,6 @@ jobs:
             -c.appx.publisherDisplayName="${{ vars.STORE_PUBLISHER_NAME || 'Charlie Mike' }}"
           ls -la dist
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: 944-shop-companion-windows
-          path: |
-            windows/dist/944-Shop-Companion-Setup.exe
-            windows/dist/944-Shop-Companion-Store.appx
 
       - name: Publish to the "windows-latest" release
         uses: softprops/action-gh-release@v2

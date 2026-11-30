@@ -42,10 +42,6 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk out/944-shop-companion.apk
           ls -la out
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: 944-shop-companion-apk
-          path: out/944-shop-companion.apk
 
       - name: Publish to the "android-latest" release
         uses: softprops/action-gh-release@v2

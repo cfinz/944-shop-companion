@@ -177,7 +177,7 @@ function rowHTML(it,opts){
   else if(it.kind==="live") sub.push('<span class="badge">Online only</span>');
   if(!f.ok) sub.push('<span class="badge">Not for your car</span>');
   return '<li class="row'+(f.ok?'':' dim')+'">'+
-    '<button class="main" type="button" '+openTarget(it)+'><span class="t">'+(opts.hl?hl(title,opts.hl):esc(title))+'</span>'+(sub.length?'<span class="s">'+sub.join("")+'</span>':'')+(opts.snip?'<span class="snip">'+opts.snip+'</span>':'')+'</button>'+
+    (it.kind==="file"?'<a class="main" href="content/'+esc(it.key)+'" target="_blank" rel="noopener" data-visit="'+esc(it.key)+'" style="text-decoration:none">':'<button class="main" type="button" '+openTarget(it)+'>')+'<span class="t">'+(opts.hl?hl(title,opts.hl):esc(title))+'</span>'+(sub.length?'<span class="s">'+sub.join("")+'</span>':'')+(opts.snip?'<span class="snip">'+opts.snip+'</span>':'')+(it.kind==="file"?'</a>':'</button>')+
     '<button class="iconbtn'+(isFav(it.key)?' on':'')+'" type="button" data-fav="'+esc(it.key)+'" aria-label="'+(isFav(it.key)?'Remove from':'Add to')+' saved" aria-pressed="'+isFav(it.key)+'">'+ICON.star+'</button>'+
   '</li>';
 }
@@ -392,6 +392,8 @@ function uidMake(){return Date.now().toString(36)+Math.random().toString(36).sli
 function addTask(text,k){ S.tasks.push({id:uidMake(),text:String(text).slice(0,200),k:k||null,done:false,at:Date.now()}); save("tasks"); }
 
 document.addEventListener("click",e=>{
+  const vis=e.target.closest("a[data-visit]");
+  if(vis){ visit(vis.dataset.visit); return; }
   const docLink=e.target.closest("#doc a[data-p]");
   if(docLink){ e.preventDefault(); openPage(docLink.dataset.p, docLink.dataset.a); return; }
   const docImg=e.target.closest("#doc img");

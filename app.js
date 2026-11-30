@@ -622,7 +622,7 @@ document.addEventListener("click",e=>{
   if(t.id==="ivReset"){ S.maint={}; save("maint"); keep(); toast("Intervals reset to Clark's defaults"); return; }
   if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
   if(t.id==="bkSave"){ saveBackup(); return; }
-  if(t.id==="garageBtn"&&lpFired){ lpFired=false; return; }
+  if(t.id==="garageBtn"&&(lpFired||$("#sizePop"))){ lpFired=false; e.preventDefault(); if($("#sizePop")&&Date.now()-popAt>900) closeSizePop(true); return; }
   if(t.id==="garageBtn"){ S.ui.garage=!S.ui.garage; lsSet("ui",S.ui); applyGarage(); toast(S.ui.garage?"Garage mode on. Hold the button to change the text size.":"Garage mode off"); return; }
   if(t.id==="toParts"){ if(current) openPartsPicker(current.key); return; }
 },true);
@@ -939,28 +939,35 @@ document.addEventListener("click",e=>{
 const GS_MIN=1, GS_MAX=2.2;
 const gscale=()=>Math.min(GS_MAX,Math.max(GS_MIN,+S.ui.gscale||1.4));
 function applyScale(){ document.documentElement.style.setProperty("--gs",gscale()); }
-let lpTimer=null, lpFired=false;
+let lpTimer=null, lpFired=false, lpHold=null, popAt=0;
 function openSizePop(){
   closeSizePop();
   if(!S.ui.garage){ S.ui.garage=true; lsSet("ui",S.ui); applyGarage(); }
   const o=document.createElement("div"); o.className="sizepop"; o.id="sizePop"; o.setAttribute("role","dialog"); o.setAttribute("aria-label","Garage mode text size");
-  o.innerHTML='<div class="sp-h"><b>Garage mode text size</b><span id="spVal">'+Math.round(gscale()*100)+'%</span></div>'+
+  o.innerHTML='<div class="sp-h"><b>Garage mode text size</b><span class="fine sp-tip">Slide while holding, or drag the bar</span><span id="spVal">'+Math.round(gscale()*100)+'%</span></div>'+
     '<div class="sp-r"><span class="a1">A</span><input type="range" id="spRange" min="'+GS_MIN*100+'" max="'+GS_MAX*100+'" step="5" value="'+Math.round(gscale()*100)+'" aria-label="Text size"><span class="a2">A</span></div>'+
     '<div class="row-actions"><button class="btn small" type="button" id="spOff">Turn garage mode off</button><button class="btn small primary" type="button" id="spDone">Done</button></div>';
-  document.body.appendChild(o);
-  setTimeout(()=>{ const r=$("#spRange"); if(r) r.focus(); },30);
+  document.body.appendChild(o); popAt=Date.now();
 }
-function closeSizePop(){ const o=$("#sizePop"); if(o) o.remove(); }
+function closeSizePop(force){ const o=$("#sizePop"); if(!o) return; if(!force&&Date.now()-popAt<900) return; o.remove(); }
 function setScale(v){ S.ui.gscale=Math.round(v*100)/100; lsSet("ui",S.ui); applyScale(); const l=$("#spVal"); if(l) l.textContent=Math.round(gscale()*100)+"%"; const sv=$("#setScaleVal"); if(sv) sv.textContent=Math.round(gscale()*100)+"%"; }
-document.addEventListener("pointerdown",e=>{ const b=e.target.closest("#garageBtn"); if(!b) return; lpFired=false; clearTimeout(lpTimer); lpTimer=setTimeout(()=>{ lpFired=true; openSizePop(); try{navigator.vibrate&&navigator.vibrate(20)}catch(x){} },450); });
-["pointerup","pointercancel","pointerleave"].forEach(ev=>document.addEventListener(ev,e=>{ if(e.target.closest&&e.target.closest("#garageBtn")) clearTimeout(lpTimer); }));
+document.addEventListener("pointerdown",e=>{ const b=e.target.closest("#garageBtn"); if(!b) return;
+  lpFired=false; clearTimeout(lpTimer); try{ b.setPointerCapture(e.pointerId); }catch(x){}
+  lpHold={id:e.pointerId,x:e.clientX,s:gscale()};
+  lpTimer=setTimeout(()=>{ lpFired=true; openSizePop(); popAt=Date.now(); try{navigator.vibrate&&navigator.vibrate(20)}catch(x){} },450); });
+document.addEventListener("pointermove",e=>{ // still holding: slide left or right to change the size
+  if(!lpHold||e.pointerId!==lpHold.id) return;
+  if(!lpFired){ if(Math.abs(e.clientX-lpHold.x)>12){ clearTimeout(lpTimer); lpFired=true; openSizePop(); } else return; }
+  const v=lpHold.s+(e.clientX-lpHold.x)/160; setScale(Math.min(GS_MAX,Math.max(GS_MIN,Math.round(v*20)/20))); const r=$("#spRange"); if(r) r.value=Math.round(gscale()*100); popAt=Date.now();
+});
+["pointerup","pointercancel"].forEach(ev=>document.addEventListener(ev,e=>{ if(lpHold&&e.pointerId===lpHold.id){ clearTimeout(lpTimer); lpHold=null; if(lpFired) popAt=Date.now(); } }));
 document.addEventListener("contextmenu",e=>{ if(e.target.closest("#garageBtn")) e.preventDefault(); });
 document.addEventListener("keydown",e=>{ if(e.target.id==="garageBtn"&&(e.key==="Enter"||e.key===" ")&&e.repeat){ e.preventDefault(); lpFired=true; if(!$("#sizePop")) openSizePop(); }
-  if($("#sizePop")&&e.key==="Escape"){ closeSizePop(); } },true);
+  if($("#sizePop")&&e.key==="Escape"){ closeSizePop(true); } },true);
 document.addEventListener("input",e=>{ if(e.target.id==="spRange"||e.target.id==="setScale") setScale(+e.target.value/100); });
 document.addEventListener("click",e=>{
-  if(e.target.closest("#spDone")){ closeSizePop(); return; }
-  if(e.target.closest("#spOff")){ S.ui.garage=false; lsSet("ui",S.ui); applyGarage(); closeSizePop(); toast("Garage mode off"); return; }
+  if(e.target.closest("#spDone")){ closeSizePop(true); return; }
+  if(e.target.closest("#spOff")){ S.ui.garage=false; lsSet("ui",S.ui); applyGarage(); closeSizePop(true); toast("Garage mode off"); return; }
   const pop=$("#sizePop"); if(pop&&!e.target.closest("#sizePop")&&!e.target.closest("#garageBtn")) closeSizePop();
 },true);
 

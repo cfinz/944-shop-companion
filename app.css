@@ -413,3 +413,8 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 .sizepop .row-actions{justify-content:flex-end}
 .scalerow{display:flex;flex-direction:column;gap:6px;font-size:14px}
 .tv .sizepop{top:90px}
+
+#garageBtn{touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.sp-h{flex-wrap:wrap;gap:2px 10px}
+.sp-tip{flex-basis:100%;order:3;font-size:12px}
+.sp-h .sp-tip{font-family:var(--f-body);color:var(--muted)}

@@ -849,8 +849,8 @@ const ACH=[
  {amt:100,title:"Benjamin Has Left the Building",joke:"A hundred dollars in, and the car hasn't even noticed.",icon:"💵"},
  {amt:500,title:"Parts Counter Regular",joke:"The parts guy now knows your name, your VIN and your sigh.",icon:"🧾"},
  {amt:1000,title:"Four-Figure Club",joke:"A grand in and it still drips. It's not a leak, it's marking its territory.",icon:"🛢️"},
- {amt:5000,title:"Certified Money Pit",joke:"Porsche: a German word, meaning \"sorry kids, there goes the vacation fund!\"",icon:"🪙",img:"icons/ach-5000.svg",alt:"A drip pan under the engine, filling with gold coins instead of oil"},
- {amt:10000,title:"Could've Bought Another 944",joke:"Ten grand. You could have bought a second 944. It would also need a timing belt.",icon:"🏆",img:"icons/ach-10000.svg",alt:"A red 944 S2 sliding through a moonlit mountain pass, pop-up headlights up"}
+ {amt:5000,title:"Certified Money Pit",joke:"Porsche: a German word, meaning \"sorry kids, there goes the vacation fund!\"",icon:"🪙",img:"icons/ach-5000.png",alt:"A drip pan under the engine, filling with gold coins instead of oil"},
+ {amt:10000,title:"Could've Bought Another 944",joke:"Ten grand. You could have bought a second 944. It would also need a timing belt.",icon:"🏆",img:"icons/ach-10000-keys.svg",alt:"A set of 944 keys swinging from a hook, with a red leather 944 fob and a brass 10K tag"}
 ];
 const jobCost=t=>+t.cost||0;
 function jobMoney(){ let spent=0,pending=0; S.tasks.forEach(t=>{ if(t.done) spent+=jobCost(t); else pending+=jobCost(t); }); return {spent,pending}; }

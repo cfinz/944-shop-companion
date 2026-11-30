@@ -8,11 +8,6 @@ procedures himself, with help from fellow owners. Clark passed away in the fall 
 kept online by its current owner in his memory. This app exists so his work stays easy to use in the
 garage, even with no signal.
 
-> **Content credit and permission.** All articles, photos and diagrams in this app are
-> © Clark Fletcher / Clark's Garage and its contributors, and are used with the written permission of
-> the site's current owner. See [CONTENT-NOTICE.md](CONTENT-NOTICE.md). The MIT License covers the app's
-> code only.
-
 ## What it does
 
 - **Every page of the site, offline**: about 240 pages with every photo and diagram, plus the parts

@@ -368,7 +368,11 @@ function goBack(fromPop){
   render(); window.scrollTo(0,prev.y||0);
   if(!fromPop){ try{ history.back(); }catch(e){} }
 }
-window.addEventListener("popstate",()=>{ const z=document.querySelector(".zoom"); if(z) z.remove(); if(backStack.length) goBack(true); });
+window.addEventListener("popstate",()=>{
+  if(ignorePop){ ignorePop=false; return; }          // the viewer's own history entry being removed
+  if(viewer){ closeViewer(true); return; }            // Back closes the photo first
+  if(backStack.length) goBack(true);
+});
 function scrollToAnchor(a){
   const el=document.getElementById("a-"+a)||document.getElementById(a);
   if(el){ const y=el.getBoundingClientRect().top+window.scrollY-130; window.scrollTo({top:y}); }
@@ -387,13 +391,102 @@ function wireReader(){
   $("#toProject").onclick=()=>{ const it=itemFor(key); addTask(it.site?it.title:fullTitle(it),key); toast("Added to your project"); const y=window.scrollY; render(); window.scrollTo(0,y); };
   $("#toNotes").onclick=()=>{ $("#notesBox").scrollIntoView({block:"center"}); ta.focus({preventScroll:true}); };
 }
+/* ---------- Photo viewer: pinch/drag on touch, wheel on desktop, remote arrows on TV ---------- */
+let viewer=null;
 function zoom(src,alt){
-  const z=document.createElement("div"); z.className="zoom fit"; z.setAttribute("role","dialog"); z.setAttribute("aria-label",alt||"Image");
-  const img=document.createElement("img"); img.src=src; img.alt=alt||"";
-  const x=document.createElement("button"); x.className="x"; x.type="button"; x.setAttribute("aria-label","Close"); x.textContent="×";
-  z.appendChild(img); z.appendChild(x); document.body.appendChild(z);
-  img.addEventListener("click",e=>{ e.stopPropagation(); z.classList.toggle("fit"); });
-  const close=()=>z.remove(); x.onclick=close; z.addEventListener("click",close);
+  if(viewer) closeViewer(true);
+  const z=document.createElement("div"); z.className="zoom"; z.setAttribute("role","dialog"); z.setAttribute("aria-modal","true"); z.setAttribute("aria-label",alt||"Photo");
+  z.innerHTML='<div class="zstage"><img alt=""></div>'+
+    '<div class="zbar zbar-x" aria-hidden="true"><i></i></div><div class="zbar zbar-y" aria-hidden="true"><i></i></div>'+
+    '<div class="zctl"><button type="button" class="zb" data-z="out" aria-label="Zoom out">−</button>'+
+    '<input type="range" class="zr" min="0" max="100" value="0" aria-label="Zoom">'+
+    '<button type="button" class="zb" data-z="in" aria-label="Zoom in">+</button>'+
+    '<button type="button" class="zb zfit" data-z="fit">Fit</button>'+
+    '<button type="button" class="zb zx" data-z="close" aria-label="Close">×</button></div>'+
+    '<p class="zhint">'+(IS_TV?'Arrows move the photo · OK zooms in · Back closes':'Pinch or double-tap to zoom · drag to move')+'</p>';
+  const stage=z.querySelector(".zstage"), img=z.querySelector("img"), range=z.querySelector(".zr");
+  const barX=z.querySelector(".zbar-x i"), barY=z.querySelector(".zbar-y i");
+  img.alt=alt||""; img.draggable=false;
+  document.body.appendChild(z); document.body.style.overflow="hidden";
+  const v={z,stage,img,range,scale:1,fit:1,min:1,max:4,tx:0,ty:0,w:0,h:0,pushed:false};
+  viewer=v;
+  // map slider 0..100 to min..max on a log scale so each step feels even
+  const toPos=s=>Math.round(100*Math.log(s/v.min)/Math.log(v.max/v.min));
+  const fromPos=p=>v.min*Math.pow(v.max/v.min,p/100);
+  function clamp(){
+    const W=stage.clientWidth,H=stage.clientHeight, iw=v.w*v.scale, ih=v.h*v.scale;
+    v.tx = iw<=W ? (W-iw)/2 : Math.min(0,Math.max(W-iw,v.tx));
+    v.ty = ih<=H ? (H-ih)/2 : Math.min(0,Math.max(H-ih,v.ty));
+  }
+  function apply(){
+    clamp();
+    img.style.transform="translate("+v.tx+"px,"+v.ty+"px) scale("+v.scale+")";
+    range.value=toPos(v.scale);
+    const W=stage.clientWidth,H=stage.clientHeight, iw=v.w*v.scale, ih=v.h*v.scale;
+    z.classList.toggle("zoomed", iw>W+1||ih>H+1);
+    barX.parentNode.hidden = iw<=W+1; barY.parentNode.hidden = ih<=H+1;
+    if(iw>W+1){ barX.style.width=(100*W/iw)+"%"; barX.style.left=(100*-v.tx/iw)+"%"; }
+    if(ih>H+1){ barY.style.height=(100*H/ih)+"%"; barY.style.top=(100*-v.ty/ih)+"%"; }
+  }
+  function zoomTo(s,cx,cy){ // keep the point under (cx,cy) fixed
+    s=Math.min(v.max,Math.max(v.min,s));
+    const W=stage.clientWidth,H=stage.clientHeight; if(cx==null){cx=W/2;cy=H/2;}
+    const ix=(cx-v.tx)/v.scale, iy=(cy-v.ty)/v.scale;
+    v.scale=s; v.tx=cx-ix*s; v.ty=cy-iy*s; apply();
+  }
+  function setup(){
+    v.w=img.naturalWidth||img.width||300; v.h=img.naturalHeight||img.height||200;
+    img.style.width=v.w+"px"; img.style.height=v.h+"px";
+    const W=stage.clientWidth,H=stage.clientHeight;
+    v.fit=Math.min(W/v.w,H/v.h); v.min=v.fit; v.max=Math.max(v.fit*6,4);
+    v.scale=v.fit; v.tx=(W-v.w*v.fit)/2; v.ty=(H-v.h*v.fit)/2; apply();
+  }
+  v.zoomTo=zoomTo; v.apply=apply; v.setup=setup;
+  img.onload=setup; img.src=src; if(img.complete&&img.naturalWidth) setup();
+  v.onResize=()=>setup(); window.addEventListener("resize",v.onResize);
+
+  // touch and mouse: one pointer drags, two pointers pinch
+  const pts=new Map(); let pinch=null, lastTap=0, moved=false;
+  stage.addEventListener("pointerdown",e=>{ stage.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=false;
+    if(pts.size===2){ const [a,b]=[...pts.values()]; pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:v.scale}; } });
+  stage.addEventListener("pointermove",e=>{ const p=pts.get(e.pointerId); if(!p) return;
+    const r=stage.getBoundingClientRect();
+    if(pts.size===1){ v.tx+=e.clientX-p.x; v.ty+=e.clientY-p.y; if(Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>2) moved=true; p.x=e.clientX; p.y=e.clientY; apply(); }
+    else if(pts.size===2&&pinch){ p.x=e.clientX; p.y=e.clientY; const [a,b]=[...pts.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); moved=true;
+      zoomTo(pinch.s*d/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top); } });
+  const up=e=>{ pts.delete(e.pointerId); if(pts.size<2) pinch=null;
+    if(e.type==="pointerup"&&pts.size===0&&!moved){ const now=Date.now(); const r=stage.getBoundingClientRect();
+      if(now-lastTap<320){ lastTap=0; zoomTo(v.scale>v.fit*1.05?v.fit:Math.max(v.fit*2.5,1),e.clientX-r.left,e.clientY-r.top); } else lastTap=now; } };
+  stage.addEventListener("pointerup",up); stage.addEventListener("pointercancel",up);
+  stage.addEventListener("wheel",e=>{ e.preventDefault(); const r=stage.getBoundingClientRect(); zoomTo(v.scale*Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top); },{passive:false});
+  range.addEventListener("input",()=>zoomTo(fromPos(+range.value)));
+  z.querySelector(".zctl").addEventListener("click",e=>{ const b=e.target.closest("[data-z]"); if(!b) return;
+    const a=b.dataset.z; if(a==="in") zoomTo(v.scale*1.5); else if(a==="out") zoomTo(v.scale/1.5); else if(a==="fit") zoomTo(v.fit); else closeViewer(); });
+  try{ history.pushState({cgZoom:1},""); v.pushed=true; }catch(e){}
+  setTimeout(()=>{ (IS_TV?z:z.querySelector(".zx")).focus({preventScroll:true}); },30);
+  z.tabIndex=-1;
+}
+function closeViewer(fromPop){
+  const v=viewer; if(!v) return;
+  viewer=null; v.z.remove(); document.body.style.overflow=""; window.removeEventListener("resize",v.onResize);
+  if(v.pushed && !fromPop){ ignorePop=true; try{ history.back(); }catch(e){ ignorePop=false; } }
+}
+let ignorePop=false;
+function viewerKey(e){
+  const v=viewer; if(!v) return false;
+  const W=v.stage.clientWidth,H=v.stage.clientHeight, step=0.18;
+  const k=e.key;
+  if(k==="Escape"||k==="Backspace"&&IS_TV){ closeViewer(); return true; }
+  if(e.target===v.range && !IS_TV && (k==="ArrowLeft"||k==="ArrowRight")) return false;
+  if(k==="ArrowLeft"){ v.tx+=W*step; v.apply(); return true; }
+  if(k==="ArrowRight"){ v.tx-=W*step; v.apply(); return true; }
+  if(k==="ArrowUp"){ v.ty+=H*step; v.apply(); return true; }
+  if(k==="ArrowDown"){ v.ty-=H*step; v.apply(); return true; }
+  if(k==="+"||k==="="||k==="ChannelUp"||k==="MediaFastForward"||k==="PageUp"){ v.zoomTo(v.scale*1.5); return true; }
+  if(k==="-"||k==="ChannelDown"||k==="MediaRewind"||k==="PageDown"){ v.zoomTo(v.scale/1.5); return true; }
+  if((k==="Enter"||k===" ") && (IS_TV || e.target===v.z)){ // OK on the remote: step through zoom levels, then back to fit
+    if(v.scale>=v.max*0.99) v.zoomTo(v.fit); else v.zoomTo(Math.max(v.scale*2,v.fit*2)); return true; }
+  return false;
 }
 
 /* ---------- Actions ---------- */
@@ -432,7 +525,8 @@ document.addEventListener("change",e=>{
   if(e.target.id==="fitOnly"){ S.car.fitOnly=e.target.checked; save("car"); render(); }
 });
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape"){ const z=$(".zoom"); if(z) z.remove(); }
+  if(viewer){ if(viewerKey(e)) e.preventDefault(); return; }
+  if(e.key==="Escape"&&viewer) closeViewer();
   if(e.key==="Enter" && e.target.matches && e.target.matches("#doc img")){ zoom(e.target.src,e.target.alt); }
 });
 let qt; $("#q").addEventListener("input",()=>{ clearTimeout(qt); qt=setTimeout(()=>{ current=null; backStack.length=0; render(); window.scrollTo({top:0}); },150) });

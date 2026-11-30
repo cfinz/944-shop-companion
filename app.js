@@ -153,14 +153,16 @@ const ICON={
  cart:'<svg viewBox="0 0 24 24"><path d="M3 4h2l2 11h11l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>',
  link:'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>'
 };
-const MODEL_NAME={"8v":"944 · 8V","16v":"944 S · 16V","turbo":"944 Turbo"};
-function carLabel(){return "'"+String(S.car.year).slice(2)+" "+MODEL_NAME[S.car.model]}
+const MODEL_NAME={"8v":"944 (base) · 8V","16v":"944 S · 16V","s2":"944 S2 · 16V","turbo":"944 Turbo","turbos":"944 Turbo S","924s":"924S · 8V"};
+const MODEL_SHORT={"8v":"944 · 8V","16v":"944 S","s2":"944 S2","turbo":"944 Turbo","turbos":"944 Turbo S","924s":"924S"};
+function carLabel(){return "'"+String(S.car.year).slice(2)+" "+(MODEL_SHORT[S.car.model]||"944")}
 function fits(it){
   const t=it.tags||{}, c=S.car;
-  if(t.other) return {ok:false,why:"This catalog covers a different model."};
-  if(t.turbo && c.model!=="turbo") return {ok:false,why:"Turbo (951) only."};
-  if(t.v16 && c.model!=="16v") return {ok:false,why:"16-valve cars (944 S, S2) only."};
-  if(t.na && c.model==="turbo") return {ok:false,why:"Normally aspirated cars only."};
+  const turbo=c.model==="turbo"||c.model==="turbos", v16=c.model==="16v"||c.model==="s2";
+  if(t.other && !(c.model==="924s"&&/924S/.test(it.key||""))) return {ok:false,why:"This catalog covers a different model."};
+  if(t.turbo && !turbo) return {ok:false,why:"Turbo (951) only."};
+  if(t.v16 && !v16) return {ok:false,why:"16-valve cars (944 S, S2) only."};
+  if(t.na && turbo) return {ok:false,why:"Normally aspirated cars only."};
   if(t.pre85 && c.year>=1986) return {ok:false,why:"Pre-1985.5 cars only."};
   if(t.range && (c.year<t.range[0]||c.year>t.range[1])) return {ok:false,why:"Covers "+t.range[0]+" to "+t.range[1]+"."};
   return {ok:true};
@@ -205,7 +207,7 @@ function viewManual(){
   return '<section class="view">'+
     '<div><p class="eyebrow">Clark\'s Garage Shop Manual</p><h2 class="sec">'+esc(cat.name)+'</h2></div>'+
     '<div class="chips" role="toolbar" aria-label="Manual chapters">'+SM.map(c=>'<button class="chip" type="button" data-cat="'+c.id+'" aria-pressed="'+(c.id===cat.id)+'">'+esc(c.name)+'<span class="n">'+c.items.length+'</span></button>').join("")+'</div>'+
-    (S.car.fitOnly?'<p class="lede">Showing only pages that fit your '+esc(carLabel())+'. Change this under Project.</p>':'')+
+    (S.car.fitOnly?'<p class="lede">Showing only pages that fit your '+esc(carLabel())+'. Change this in Settings.</p>':'')+
     '<div class="groups">'+panels.map(p=>'<div class="panel"><h3>'+esc(p.name)+'<small>'+p.items.length+'</small></h3><ul class="rows">'+p.items.map(i=>rowHTML(i)).join("")+'</ul></div>').join("")+'</div>'+
     creditLine()+
   '</section>';
@@ -249,20 +251,15 @@ function viewProject(){
     '<button class="iconbtn'+(phCounts.get("t:"+t.id)?' on':'')+'" type="button" data-tph="'+esc(t.id)+'" aria-label="Photos for this job">'+ICON.cam+'</button>'+
     '<button class="iconbtn" type="button" data-del="'+esc(t.id)+'" aria-label="Delete job">'+ICON.x+'</button></li>'};
   const starterLeft=STARTER.filter(([txt])=>!T.some(t=>t.text===txt));
-  const years=[];for(let y=1982;y<=1991;y++)years.push(y);
   return '<section class="view">'+
     '<div><p class="eyebrow">Restoration</p><h2 class="sec">Project</h2></div>'+
     '<div class="progress"><div class="nums"><span class="big">'+done+'<span style="color:var(--muted);font-size:22px"> / '+T.length+'</span></span><span id="syncwrap"></span></div><div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div><span style="font-size:13px;color:var(--muted)">'+(T.length?pct+'% of jobs done':'Add the jobs you plan to do on the car')+'</span></div>'+
     '<form class="addrow" id="addTask"><input id="taskText" type="text" placeholder="Add a job, e.g. Replace hatch seal" aria-label="New job" maxlength="200"><button class="btn primary" type="submit">'+ICON.plus+'Add</button></form>'+
     '<div class="groups">'+
+      suggestPanel()+
       '<div class="panel"><h3>To do<small>'+open.length+'</small></h3>'+(open.length?'<ul class="rows">'+open.map(taskRow).join("")+'</ul>':'<p style="margin:0;padding:14px;color:var(--muted)">'+(T.length?'All jobs done. Nice work.':'No jobs yet.')+'</p>')+'</div>'+
       (closed.length?'<div class="panel"><h3>Done<small>'+closed.length+'</small></h3><ul class="rows">'+closed.map(taskRow).join("")+'</ul></div>':'')+
       (starterLeft.length?'<div class="panel"><h3>Common 944 jobs<small>'+starterLeft.length+'</small></h3><p style="margin:0;padding:10px 14px;color:var(--muted);font-size:13.5px;border-bottom:1px solid var(--line)">Typical items on an 8-valve 944 restoration, each linked to its procedure. Add the ones you need.</p><ul class="rows">'+starterLeft.map(([txt,k])=>{const it=itemFor(k);return '<li class="row"><button class="main" type="button" data-open="'+esc(k)+'"><span class="t">'+esc(txt)+'</span><span class="s"><span class="code">'+esc(it.code)+'</span><span>'+esc(it.title)+'</span></span></button><button class="btn small" type="button" data-starter="'+esc(txt)+'">'+ICON.plus+'Add</button></li>'}).join("")+'</ul><div style="padding:10px 14px;border-top:1px solid var(--line)"><button class="btn small" type="button" id="addAllStarter">Add all '+starterLeft.length+'</button></div></div>':'')+
-      '<div class="panel"><h3>My car</h3><div style="padding:14px;display:flex;flex-direction:column;gap:12px"><div class="form">'+
-        '<label for="carYear">Model year<select id="carYear">'+years.map(y=>'<option'+(y===S.car.year?' selected':'')+'>'+y+'</option>').join("")+'</select></label>'+
-        '<label for="carModel">Model<select id="carModel">'+Object.keys(MODEL_NAME).map(m=>'<option value="'+m+'"'+(m===S.car.model?' selected':'')+'>'+MODEL_NAME[m]+'</option>').join("")+'</select></label>'+
-        '<label class="toggle" for="fitOnly"><input type="checkbox" id="fitOnly"'+(S.car.fitOnly?' checked':'')+'> Hide pages that don\'t apply to my car</label>'+
-      '</div><p style="margin:0;font-size:13px;color:var(--muted)">Pages for other models (Turbo-only, 16V-only, pre-1985.5) are dimmed, or hidden if you tick the box.</p></div></div>'+
     '</div>'+
     '<details class="help"><summary>Install on your phone or tablet</summary><div>'+
       '<p><strong>iPhone or iPad:</strong> open the app in Safari, tap Share, then <em>Add to Home Screen</em>.</p>'+
@@ -391,7 +388,8 @@ async function addPhotos(owner,files){
 /* ---------- Torque spec finder (built from every page's text) ---------- */
 const TQRE=/(\d+(?:[.,]\d+)?(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?)\s*(?:Nm|N\.m|N-m|ft[.\- ]*lbs?\.?|lb[.\- ]*ft\.?|foot[\- ]pounds?|in[.\- ]*lbs?\.?|inch[\- ]pounds?|kgm)(?![a-z])/i;
 const TQRE_G=new RegExp(TQRE.source,"gi");
-let TQ=null, tqQuery="";
+let TQ=null, tqQuery=""; const tqOpen=new Set();
+document.addEventListener("toggle",e=>{ const d=e.target; if(d.dataset&&d.dataset.tqk&&!tqQuery){ if(d.open) tqOpen.add(d.dataset.tqk); else tqOpen.delete(d.dataset.tqk); } },true);
 function ownText(el){ const c=el.cloneNode(true); c.querySelectorAll("ol,ul,table,p,li").forEach(n=>{ if(n!==c) n.remove(); }); return c.textContent.replace(/\s+/g," ").trim(); }
 function trimToMatch(t){
   if(t.length<=240) return t;
@@ -423,11 +421,11 @@ function viewTorque(){
   const list=TQ.filter(e=>terms.every(t=>(e.text+" "+e.title+" "+e.code).toLowerCase().includes(t)) && (!S.car.fitOnly||fits(itemFor(e.k)).ok));
   const groups=new Map(); list.forEach(e=>{ if(!groups.has(e.k)) groups.set(e.k,[]); groups.get(e.k).push(e); });
   const mark=t=>{ let h=hl(t,terms); return h.replace(TQRE_G,m=>'<b class="tqv">'+m+'</b>'); };
-  return '<p class="lede">Every torque value in the manual, '+TQ.length+' in all, with the procedure it comes from. Tap one to open that page at that spot. Always check the procedure for the tightening sequence.</p>'+
+  return '<p class="lede">Every torque value in the manual, '+TQ.length+' in all, grouped by procedure. Tap a procedure to see its values, then tap a value to open the page at that spot. Always check the procedure for the tightening sequence.</p>'+
     '<div class="search inline"><input id="tqq" type="search" placeholder="Filter, e.g. head, caliper, flywheel" value="'+esc(tqQuery)+'" aria-label="Filter torque specs" autocomplete="off"></div>'+
     (list.length?'<div class="groups">'+[...groups].map(([k,es])=>{ const it=itemFor(k), f=fits(it);
-      return '<div class="panel'+(f.ok?'':' dim')+'"><h3><span>'+(es[0].code?'<span class="code">'+esc(es[0].code)+'</span> ':'')+esc(es[0].title)+'</span><small>'+es.length+'</small></h3><ul class="rows">'+
-        es.map(e=>'<li class="row"><button class="main tq" type="button" data-tq="'+TQ.indexOf(e)+'"><span class="t">'+mark(e.text)+'</span></button></li>').join("")+'</ul></div>'; }).join("")+'</div>'
+      return '<details class="panel tqp'+(f.ok?'':' dim')+'"'+(terms.length||tqOpen.has(k)?' open':'')+' data-tqk="'+esc(k)+'"><summary><span>'+(es[0].code?'<span class="code">'+esc(es[0].code)+'</span> ':'')+esc(es[0].title)+'</span><small>'+es.length+' spec'+(es.length===1?'':'s')+'</small></summary><ul class="rows">'+
+        es.map(e=>'<li class="row"><button class="main tq" type="button" data-tq="'+TQ.indexOf(e)+'"><span class="t">'+mark(e.text)+'</span></button></li>').join("")+'</ul></details>'; }).join("")+'</div>'
       :'<div class="empty"><strong>No torque specs match “'+esc(tqQuery)+'”</strong>Try a part name, like “rod”, “axle” or “wheel”.</div>');
 }
 let pendingFind=null;
@@ -499,8 +497,13 @@ const SVC=[ // intervals from Clark's Maintenance Schedule (MAINT-01) and Timing
  {id:"coolant",name:"Coolant",mi:0,mo:24,k:"shop-manual/cool-02.htm"},
  {id:"plugs",name:"Spark plugs",mi:30000,mo:24,k:"shop-manual/eng-18.htm"},
  {id:"air",name:"Air filter",mi:30000,mo:0,k:"shop-manual/af-01.htm"},
+ {id:"inspect",name:"15,000-mile inspection: leaks, hoses, brakes, steering, bearings, lights",mi:15000,mo:0,k:"shop-manual/maint-01.htm"},
+ {id:"accbelt",name:"Check power steering and alternator/AC belts",mi:30000,mo:0,k:"shop-manual/maint-01.htm"},
+ {id:"rollers",name:"Replace belt tensioner and idler rollers (every other belt change)",mi:90000,mo:0,k:"shop-manual/eng-05.htm"},
+ {id:"stud",name:"Replace timing belt tensioner stud (pre-1987 cars)",mi:45000,mo:0,k:"tensioner.htm",pre87:true},
  {id:"trans",name:"Manual transmission oil",mi:60000,mo:0,k:"shop-manual/trans-06.htm"}
 ];
+const svcFor=()=>SVC.filter(s=>!s.pre87||S.car.year<1987);
 const svcInt=s=>Object.assign({mi:s.mi,mo:s.mo},S.maint[s.id]||{});
 let logPrefill=null;
 const today=()=>{ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
@@ -517,9 +520,9 @@ function svcStatus(s){
     if(days<=0){ state="over"; out.push("due "+fmtDate(d.toISOString().slice(0,10))); } else { if(days<=30&&state!=="over") state="soon"; out.push("by "+fmtDate(d.toISOString().slice(0,10))); } }
   return {s,iv,last,state,msg:out.join(" · ")};
 }
-function dueCount(){ return SVC.map(svcStatus).filter(x=>x.state==="over"||x.state==="soon").length; }
+function dueCount(){ return svcFor().map(svcStatus).filter(x=>x.state==="over"||x.state==="soon").length; }
 function viewLog(){
-  const st=SVC.map(svcStatus), pf=logPrefill||{};
+  const st=svcFor().map(svcStatus), pf=logPrefill||{};
   const label={over:"Overdue",soon:"Due soon",ok:"OK",none:"No record"};
   const entries=S.log.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.miles||0)-(a.miles||0));
   const spent=S.log.reduce((a,l)=>a+(+l.cost||0),0);
@@ -527,14 +530,14 @@ function viewLog(){
       '<ul class="rows">'+st.map(x=>'<li class="row svc '+x.state+'"><div class="main static"><span class="t">'+esc(x.s.name)+'</span><span class="s"><span class="badge st">'+label[x.state]+'</span><span>'+esc(x.msg)+'</span>'+
         (x.last?'<span>Last: '+esc(fmtDate(x.last.date))+(x.last.miles?' at '+num(x.last.miles)+' mi':'')+'</span>':'')+'<span>Every '+[x.iv.mi?num(x.iv.mi)+' mi':'',x.iv.mo?(x.iv.mo%12?x.iv.mo+' months':(x.iv.mo/12)+(x.iv.mo===12?' year':' years')):''].filter(Boolean).join(' or ')+'</span></span></div>'+
         '<button class="btn small" type="button" data-logsvc="'+x.s.id+'">'+ICON.plus+'Log</button></li>').join("")+'</ul>'+
-      '<details class="help inpanel"><summary>Change intervals</summary><div class="ivs">'+SVC.map(s=>{const iv=svcInt(s);return '<div class="iv"><span>'+esc(s.name)+'</span><label>mi<input type="number" min="0" step="500" data-ivmi="'+s.id+'" value="'+(iv.mi||"")+'" placeholder="–"></label><label>months<input type="number" min="0" step="1" data-ivmo="'+s.id+'" value="'+(iv.mo||"")+'" placeholder="–"></label></div>'}).join("")+
+      '<details class="help inpanel"><summary>Change intervals</summary><div class="ivs">'+svcFor().map(s=>{const iv=svcInt(s);return '<div class="iv"><span>'+esc(s.name)+'</span><label>mi<input type="number" min="0" step="500" data-ivmi="'+s.id+'" value="'+(iv.mi||"")+'" placeholder="–"></label><label>months<input type="number" min="0" step="1" data-ivmo="'+s.id+'" value="'+(iv.mo||"")+'" placeholder="–"></label></div>'}).join("")+
         '<p class="fine">Defaults come from Clark\'s <button class="linkchip" type="button" data-open="shop-manual/maint-01.htm">Maintenance Schedule</button>, using his 5,000-mile oil change advice. <button class="linkchip" type="button" id="ivReset">Reset to defaults</button></p></div></details></div>'+
     '<form class="panel pform" id="addLog"><h3>Log work</h3><div class="form">'+
       '<label>Date<input id="lDate" type="date" value="'+esc(pf.date||today())+'" required></label>'+
       '<label>Odometer<input id="lMiles" type="number" inputmode="numeric" min="0" step="1" placeholder="miles" value="'+esc(pf.miles||S.car.miles||"")+'"></label>'+
       '<label class="wide">What you did<input id="lWhat" type="text" maxlength="200" placeholder="e.g. Oil and filter, Mobil 1 15W-50" value="'+esc(pf.what||"")+'" required></label>'+
       '<label>Cost<input id="lCost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>'+
-      '<div class="wide"><span class="fine">Counts as</span><div class="svcpick">'+SVC.map(s=>'<label class="tick"><input type="checkbox" value="'+s.id+'"'+((pf.svc||[]).includes(s.id)?' checked':'')+'>'+esc(s.name)+'</label>').join("")+'</div></div>'+
+      '<div class="wide"><span class="fine">Counts as</span><div class="svcpick">'+svcFor().map(s=>'<label class="tick"><input type="checkbox" value="'+s.id+'"'+((pf.svc||[]).includes(s.id)?' checked':'')+'>'+esc(s.name)+'</label>').join("")+'</div></div>'+
       '<button class="btn primary wide" type="submit">'+ICON.plus+'Add to log</button></div></form>'+
     '<div class="panel"><h3>History<small>'+entries.length+(spent?' · '+money(spent):'')+'</small></h3>'+(entries.length?'<ul class="rows">'+entries.map(l=>'<li class="task"><div class="body" style="padding-left:10px"><span class="t">'+esc(l.what)+'</span><span class="s"><span class="code">'+esc(fmtDate(l.date))+'</span>'+(l.miles?'<span>'+num(l.miles)+' mi</span>':'')+(l.cost?'<span>'+money(+l.cost)+'</span>':'')+'</span></div><button class="iconbtn" type="button" data-ldel="'+esc(l.id)+'" aria-label="Delete entry">'+ICON.x+'</button></li>').join("")+'</ul>':'<p class="pad fine">No work logged yet.</p>')+'</div>';
 }
@@ -652,10 +655,99 @@ document.addEventListener("input",e=>{
   if(e.target.id==="tqq"){ tqQuery=e.target.value; clearTimeout(tqQuery.t); const pos=e.target.selectionStart; render(); const n=$("#tqq"); if(n){ n.focus(); try{n.setSelectionRange(pos,pos)}catch(x){} } }
 });
 
+/* ---------- Car setup (first run) and settings ---------- */
+const YEARS=[];for(let y=1982;y<=1991;y++)YEARS.push(y);
+function carFields(pfx,forSetup){
+  const c=S.car;
+  return '<div class="form">'+
+    '<label for="'+pfx+'Year">Model year<select id="'+pfx+'Year"'+(forSetup?' required':'')+'>'+(forSetup&&!c.setup?'<option value="">Choose…</option>':'')+YEARS.map(y=>'<option'+(y===c.year&&(c.setup||!forSetup)?' selected':'')+'>'+y+'</option>').join("")+'</select></label>'+
+    '<label for="'+pfx+'Model">Model<select id="'+pfx+'Model"'+(forSetup?' required':'')+'>'+(forSetup&&!c.setup?'<option value="">Choose…</option>':'')+Object.keys(MODEL_NAME).map(m=>'<option value="'+m+'"'+(m===c.model&&(c.setup||!forSetup)?' selected':'')+'>'+MODEL_NAME[m]+'</option>').join("")+'</select></label>'+
+    '<label for="'+pfx+'Miles">Odometer (miles)<input id="'+pfx+'Miles" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 118500" value="'+esc(c.miles||"")+'"'+(forSetup?' required':'')+'></label>'+
+    '<label for="'+pfx+'Name">Name of the car or build<input id="'+pfx+'Name" type="text" maxlength="60" placeholder="e.g. Guards Red project" value="'+esc(c.name||"")+'"></label>'+
+  '</div>';
+}
+function viewSetup(){
+  return '<section class="view setup">'+
+    '<div><p class="eyebrow">Welcome</p><h2 class="sec">Tell us about your car</h2></div>'+
+    '<p class="lede">The app uses this to dim pages that don\'t apply to your car and to suggest jobs from Porsche\'s maintenance schedule for your mileage. You can change any of it later in Settings.</p>'+
+    '<form class="panel pform" id="setupForm"><h3>Your car</h3>'+carFields("su",true)+
+      '<div class="pad">'+stripHTML("car","Photos of the car as it sits")+'</div>'+
+      '<div class="pad row-actions"><button class="btn primary" type="submit">Start using the app</button><button class="btn" type="button" id="setupSkip">Skip for now</button></div>'+
+    '</form>'+
+    creditLine()+
+  '</section>';
+}
+function readCarForm(pfx){
+  const y=$("#"+pfx+"Year"), m=$("#"+pfx+"Model"), mi=$("#"+pfx+"Miles"), n=$("#"+pfx+"Name");
+  if(y&&y.value) S.car.year=+y.value;
+  if(m&&m.value) S.car.model=m.value;
+  if(mi) S.car.miles=mi.value===""?null:Math.max(0,parseInt(mi.value,10)||0);
+  if(n) S.car.name=n.value.trim().slice(0,60);
+}
+function viewSettings(){
+  return '<section class="view">'+
+    '<div><p class="eyebrow">'+esc(S.car.name||carLabel())+'</p><h2 class="sec">Settings</h2></div>'+
+    '<div class="groups">'+
+    '<form class="panel pform" id="carForm"><h3>My car</h3>'+carFields("st",false)+
+      '<div class="pad">'+stripHTML("car","Photos of the car")+'</div>'+
+      '<div class="pad col"><label class="tick"><input type="checkbox" id="fitOnly"'+(S.car.fitOnly?' checked':'')+'> Hide pages that don\'t apply to my car</label>'+
+      '<p class="fine">Pages for other models (Turbo-only, 16V-only, pre-1985.5) are dimmed, or hidden if you tick the box. Changes save as you make them.</p></div></form>'+
+    '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label></div></div>'+
+    '<div class="panel"><h3>Your data</h3><div class="pad col"><p class="fine">Save everything to a file, or restore from one.</p><div class="row-actions"><button class="btn" type="button" data-gogarage="backup">'+ICON.down+'Backup and restore</button><button class="btn" type="button" id="rerunSetup">Run first-time setup again</button></div></div></div>'+
+    '</div>'+creditLine()+
+  '</section>';
+}
+
+/* ---------- Jobs suggested for the car's mileage ---------- */
+const yrs=mo=>mo%12?mo+" months":mo===12?"year":(mo/12)+" years";
+function suggestions(){
+  const M=+S.car.miles||0, out=[];
+  svcFor().forEach(s=>{
+    const st=svcStatus(s), iv=st.iv; let why=null, rank=9;
+    if(st.last){ if(st.state==="over"){ why=st.msg; rank=0; } else if(st.state==="soon"){ why=st.msg; rank=2; } }
+    else if(iv.mi&&M){
+      if(M>=iv.mi){ why="Every "+num(iv.mi)+" mi"+(iv.mo?" or "+(iv.mo===12?"1 year":yrs(iv.mo)):"")+". Last due at "+num(Math.floor(M/iv.mi)*iv.mi)+" mi, and there's no record in your log."; rank=1; }
+      else if(iv.mi-M<=5000){ why="First due at "+num(iv.mi)+" mi, in "+num(iv.mi-M)+" mi."; rank=2; }
+    } else if(!iv.mi&&iv.mo){ why="Every "+yrs(iv.mo)+", whatever the mileage. No record in your log."; rank=1; }
+    if(why) out.push({s,why,rank});
+  });
+  return out.sort((a,b)=>a.rank-b.rank);
+}
+function suggestPanel(){
+  if(!S.car.miles) return '<div class="empty"><strong>Add your mileage to see suggested jobs</strong>Enter the odometer reading in <button class="linkchip" type="button" data-tab-go="settings">Settings</button> and the app lists the jobs Porsche\'s schedule calls for at that mileage.</div>';
+  const L=suggestions();
+  return '<div class="panel"><h3>Suggested at '+num(S.car.miles)+' mi<small>'+L.length+'</small></h3>'+
+    '<p class="pad fine bb">From Porsche\'s maintenance schedule as set out in Clark\'s <button class="linkchip" type="button" data-open="shop-manual/maint-01.htm">Maintenance Schedule</button>, with Clark\'s advice on oil, belts and the water pump. Log a job in Garage › Service log and it leaves this list.</p>'+
+    (L.length?'<ul class="rows">'+L.map(x=>{ const inP=S.tasks.some(t=>t.text===x.s.name); const it=itemFor(x.s.k);
+      return '<li class="row svc '+(x.rank===0?'over':x.rank===1?'none':'soon')+'"><div class="main static"><span class="t">'+esc(x.s.name)+'</span><span class="s"><span>'+esc(x.why)+'</span></span>'+
+        '<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(it.title)+'</span></button></div>'+
+        '<button class="btn small" type="button" data-sugadd="'+x.s.id+'"'+(inP?' disabled':'')+'>'+(inP?'In project':ICON.plus+'Add')+'</button></li>'; }).join("")+'</ul>'
+      :'<p class="pad">Nothing is due at this mileage. Nice.</p>')+
+  '</div>';
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("#setupSkip,#rerunSetup,[data-sugadd],[data-gogarage],#settingsBtn");
+  if(!t) return;
+  if(t.id==="setupSkip"){ S.car.setup=true; save("car"); render(); return; }
+  if(t.id==="rerunSetup"){ S.car.setup=false; save("car"); render(); window.scrollTo(0,0); return; }
+  if(t.id==="settingsBtn"){ current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#settings") location.hash="#settings"; else render(); window.scrollTo(0,0); return; }
+  if(t.dataset.gogarage){ goGarage(t.dataset.gogarage); return; }
+  if(t.dataset.sugadd){ const s=SVC.find(x=>x.id===t.dataset.sugadd); if(s&&!S.tasks.some(x=>x.text===s.name)){ addTask(s.name,s.k); toast("Added to your project"); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
+},true);
+document.addEventListener("submit",e=>{
+  if(e.target.id==="setupForm"){ e.preventDefault(); readCarForm("su"); S.car.setup=true; save("car"); current=null; if(location.hash!=="#project") location.hash="#project"; else render(); window.scrollTo(0,0); toast("All set. Here are the jobs suggested for your car."); }
+  if(e.target.id==="carForm"){ e.preventDefault(); }
+});
+document.addEventListener("change",e=>{
+  const id=e.target.id||"";
+  if(/^st(Year|Model|Miles|Name)$/.test(id)){ readCarForm("st"); save("car"); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Saved"); }
+  if(id==="setGarage"){ S.ui.garage=e.target.checked; lsSet("ui",S.ui); applyGarage(); }
+});
+
 /* ---------- Navigation ---------- */
 let current=null; // {key, anchor} when reading a page
 const backStack=[];
-function currentTab(){const h=location.hash.replace("#","");return ["manual","site","saved","project","garage"].includes(h)?h:(S.ui.tab||"manual")}
+function currentTab(){const h=location.hash.replace("#","");return ["manual","site","saved","project","garage","settings"].includes(h)?h:(S.ui.tab||"manual")}
 function render(){
   const q=$("#q").value.trim(), tab=currentTab();
   document.querySelectorAll("nav.tabs a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===tab&&!q&&!current?"page":"false"));
@@ -666,7 +758,9 @@ function render(){
   if(!loaded) html='<div class="loading">Loading the shop manual…</div>';
   else if(current) html=viewReader(current.key,current.anchor);
   else if(q) html=viewSearch(q);
-  else html=tab==="site"?viewSite():tab==="saved"?viewSaved():tab==="project"?viewProject():tab==="garage"?viewGarage():viewManual();
+  else html=tab==="site"?viewSite():tab==="saved"?viewSaved():tab==="project"?viewProject():tab==="garage"?viewGarage():tab==="settings"?viewSettings():viewManual();
+  if(loaded&&!S.car.setup&&!current&&!q) html=viewSetup();
+  document.documentElement.classList.toggle("in-setup",loaded&&!S.car.setup&&!current&&!q);
   $("#main").innerHTML=html;
   const sw=$("#syncwrap"); if(sw) sw.replaceWith(syncEl());
   if(current){ wireReader(); wireSteps(current.key); if(pendingFind){ const f=pendingFind; pendingFind=null; setTimeout(()=>findInDoc(f),40); } }
@@ -842,7 +936,7 @@ document.addEventListener("click",e=>{
   if(t.dataset.starter){ const s=STARTER.find(x=>x[0]===t.dataset.starter); if(s){ addTask(s[0],s[1]); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
   if(t.id==="addAllStarter"){ STARTER.filter(([txt])=>!S.tasks.some(x=>x.text===txt)).forEach(([txt,k])=>addTask(txt,k)); render(); toast("Added the common 944 jobs"); return; }
   if(t.id==="clearRecent"){ const old=S.recent; S.recent=[]; save("recent"); render(); toast("History cleared",()=>{S.recent=old;save("recent");render()}); return; }
-  if(t.id==="carchip"){ current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#project") location.hash="#project"; else render(); setTimeout(()=>{const el=$("#carYear"); if(el){el.scrollIntoView({block:"center"}); el.focus();}},80); return; }
+  if(t.id==="carchip"){ current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#settings") location.hash="#settings"; else render(); window.scrollTo(0,0); return; }
 });
 document.addEventListener("submit",e=>{
   if(e.target.id==="addTask"){ e.preventDefault(); const v=$("#taskText").value.trim(); if(!v) return; addTask(v,null); render(); const i=$("#taskText"); if(i) i.focus(); }

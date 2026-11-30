@@ -30,6 +30,10 @@ garage, even with no signal.
 - **Step checkboxes** beside each numbered step of a procedure.
 - **Garage mode** (sun button at the top): bigger text, and the screen stays on.
 - **Name your build** under the title.
+- **First-run setup**: model year, model (944, S, S2, Turbo, Turbo S, 924S), mileage, build name and
+  photos of the car. All of it can be changed later in **Settings** (gear button).
+- **Suggested jobs** on the Project tab, from Porsche's maintenance schedule (as given in Clark's
+  Maintenance Schedule) for the car's mileage, checked against the service log.
 - Tap any photo or diagram to open it full screen: pinch or double-tap to zoom, drag to move. On TV,
   the remote arrows move the photo, OK zooms in, and Back closes it.
 

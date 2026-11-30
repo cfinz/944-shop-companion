@@ -105,10 +105,10 @@ if(S.ui&&S.ui.theme) document.documentElement.setAttribute("data-theme",S.ui.the
 
 /* ---------- Optional account sync (only inside a Claude artifact) ---------- */
 let db=null, uid=null, sync="local";
-const dirty={}, inflight={}, again={}, timers={};
+const dirty={}, inflight={}, again={}, timers={}, localAt={};
 function setSync(s){ sync=s; const el=document.getElementById("syncline"); if(el) el.replaceWith(syncEl()); }
 function save(k){
-  lsSet(k,S[k]);
+  lsSet(k,S[k]); localAt[k]=Date.now();
   if(!db) return;
   dirty[k]=true; clearTimeout(timers[k]); timers[k]=setTimeout(()=>flush(k), k==="notes"?900:400);
 }
@@ -132,6 +132,7 @@ async function initSync(){
     KEYS.forEach(k=>{
       db.doc("data/users/"+uid+"/"+k).onSnapshot(snap=>{
         if(snap.metadata.hasPendingWrites||dirty[k]) return;
+        if(snap.exists&&((snap.data()||{}).at||0)<(localAt[k]||0)) return; // an older write of ours echoing back: ignore it
         if(!snap.metadata.fromCache){ clearTimeout(t); if(sync!=="ok") setSync("ok"); }
         if(snap.exists){
           const v=snap.data().v;
@@ -380,12 +381,31 @@ function fillStrips(){
       list.forEach(rec=>{ const u=URL.createObjectURL(rec.blob); phURLs.push(u);
         const f=document.createElement("figure");
         const b=document.createElement("button"); b.type="button"; b.className="th"; b.setAttribute("aria-label","Open your photo");
-        const im=document.createElement("img"); im.src=u; im.alt=""; b.appendChild(im); b.onclick=()=>zoom(u,"Your photo");
+        const im=document.createElement("img"); im.src=u; im.alt=""; b.appendChild(im); b.onclick=()=>zoom(u,"Your photo",rec.note||"");
         const x=document.createElement("button"); x.type="button"; x.className="thx"; x.setAttribute("aria-label","Delete photo"); x.innerHTML=ICON.x;
         x.onclick=()=>{ phDel(rec).then(()=>{ fillStrips(); toast("Photo deleted",()=>{ phPut(rec).then(fillStrips); }); }); };
-        f.appendChild(b); f.appendChild(x); box.appendChild(f); });
+        const nb=document.createElement("button"); nb.type="button"; nb.className="thn"+(rec.note?" has":""); nb.setAttribute("aria-label",rec.note?"Edit note: "+rec.note:"Add a note to this photo");
+        nb.innerHTML=rec.note?'<span></span>':ICON.note+'<span>Note</span>'; if(rec.note) nb.querySelector("span").textContent=rec.note;
+        nb.onclick=()=>openPhotoNote(rec,u);
+        f.appendChild(b); f.appendChild(x); f.appendChild(nb); box.appendChild(f); });
     }).catch(()=>{ box.innerHTML='<p class="fine">Photos can\'t be stored in this browser.</p>'; });
   });
+}
+function openPhotoNote(rec,url){
+  const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Photo note");
+  o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Photo note</p><h3>What does this photo show?</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
+    '<img class="pnimg" alt="">'+
+    '<textarea id="pnText" maxlength="500" placeholder="e.g. Old water pump weeping at the weep hole. Torqued the new one to 10 Nm."></textarea>'+
+    '<div class="row-actions sfoot"><button class="btn primary" type="button" id="pnSave">Save note</button>'+(rec.note?'<button class="btn" type="button" id="pnClear">Remove note</button>':'')+'<button class="btn" type="button" data-sclose>Cancel</button></div></div>';
+  o.querySelector(".pnimg").src=url; o.querySelector("#pnText").value=rec.note||"";
+  document.body.appendChild(o); const prevOv=document.body.style.overflow; document.body.style.overflow="hidden";
+  const close=()=>{ o.remove(); document.body.style.overflow=prevOv; };
+  const put=note=>{ if(note) rec.note=note; else delete rec.note; idbReq("readwrite",st=>st.put(rec)).then(()=>{ close(); fillStrips(); toast(note?"Note saved":"Note removed"); }).catch(()=>{ close(); toast("Couldn't save the note"); }); };
+  o.addEventListener("click",e=>{ if(e.target===o||e.target.closest("[data-sclose]")) close(); });
+  o.addEventListener("keydown",e=>{ if(e.key==="Escape"||(IS_TV&&e.key==="Backspace"&&e.target.tagName!=="TEXTAREA")){ e.preventDefault(); close(); } });
+  o.querySelector("#pnSave").onclick=()=>put(o.querySelector("#pnText").value.trim().slice(0,500));
+  const cl=o.querySelector("#pnClear"); if(cl) cl.onclick=()=>put("");
+  setTimeout(()=>o.querySelector("#pnText").focus({preventScroll:true}),60);
 }
 async function addPhotos(owner,files){
   let n=0;
@@ -561,7 +581,7 @@ function b64(blob){ return new Promise(res=>{ const r=new FileReader(); r.onload
 async function makeBackup(){
   const data={}; DATA_KEYS.forEach(k=>data[k]=S[k]);
   const out={app:"944-shop-companion",format:1,exported:new Date().toISOString(),data,photos:[]};
-  if(bkPhotos){ try{ for(const p of await phAll()) out.photos.push({id:p.id,owner:p.owner,at:p.at,type:p.blob.type||"image/jpeg",data:await b64(p.blob)}); }catch(e){} }
+  if(bkPhotos){ try{ for(const p of await phAll()) out.photos.push({id:p.id,owner:p.owner,at:p.at,note:p.note||undefined,type:p.blob.type||"image/jpeg",data:await b64(p.blob)}); }catch(e){} }
   return JSON.stringify(out);
 }
 async function saveBackup(){
@@ -587,7 +607,7 @@ async function restoreBackup(file){
   if(d.car&&typeof d.car==="object"){ const c=S.car; if(!c.name&&d.car.name) c.name=d.car.name; if((+d.car.miles||0)>(+c.miles||0)) c.miles=+d.car.miles; if(d.car.model) c.model=d.car.model; if(d.car.year) c.year=d.car.year; ["vin","paint","interior"].forEach(f=>{ if(!c[f]&&d.car[f]) c[f]=d.car[f]; }); ["opts","specs"].forEach(f=>{ if(Array.isArray(d.car[f])&&!(c[f]||[]).length) c[f]=d.car[f]; }); }
   DATA_KEYS.forEach(k=>save(k));
   let n=0; for(const p of (b.photos||[])){ try{ const bin=atob(p.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
-    await idbReq("readwrite",st=>st.put({id:p.id,owner:p.owner,at:p.at||Date.now(),blob:new Blob([u],{type:p.type||"image/jpeg"})})); n++; }catch(e){} }
+    await idbReq("readwrite",st=>st.put(Object.assign({id:p.id,owner:p.owner,at:p.at||Date.now(),blob:new Blob([u],{type:p.type||"image/jpeg"})},p.note?{note:String(p.note).slice(0,500)}:{}))); n++; }catch(e){} }
   await phLoadCounts(); render(); toast("Backup restored"+(n?" with "+n+" photo"+(n===1?"":"s"):""));
 }
 
@@ -1354,12 +1374,12 @@ document.addEventListener("click",e=>{ const t=e.target.closest("[data-fdel]"); 
 
 /* ---------- Build report: one page to print, save as PDF, or keep as a file ---------- */
 async function photoData(owner,max,n){
-  const out=[]; try{ for(const p of (await phList(owner)).slice(0,n)){ try{ const b=await shrinkPhoto(p.blob,max,0.72); out.push("data:image/jpeg;base64,"+await b64(b)); }catch(e){} } }catch(e){} return out;
+  const out=[]; try{ for(const p of (await phList(owner)).slice(0,n)){ try{ const b=await shrinkPhoto(p.blob,max,0.72); out.push({u:"data:image/jpeg;base64,"+await b64(b),note:p.note||""}); }catch(e){} } }catch(e){} return out;
 }
 async function buildReport(withPhotos){
   const c=S.car, d=decodeVin(c.vin), jm=jobMoney(); if(!OPTS) buildOpts();
   const H=s=>esc(s), done=S.tasks.filter(t=>t.done).sort((a,b)=>(a.doneAt||0)-(b.doneAt||0)), open=S.tasks.filter(t=>!t.done);
-  const imgs=a=>a.length?'<div class="ph">'+a.map(u=>'<img src="'+u+'" alt="">').join("")+'</div>':'';
+  const imgs=a=>a.length?'<div class="ph">'+a.map(x=>'<figure><img src="'+x.u+'" alt="">'+(x.note?'<figcaption>'+H(x.note)+'</figcaption>':'')+'</figure>').join("")+'</div>':'';
   const carPh=withPhotos?await photoData(own("car"),1000,2):[];
   let jobs="";
   for(const t of done){
@@ -1371,10 +1391,10 @@ async function buildReport(withPhotos){
   }
   const log=S.log.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   const bought=S.parts.filter(p=>p.bought), fs=fuelStats();
-  const css='body{font:14px/1.45 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#16181d;background:#fff;max-width:820px;margin:0 auto;padding:28px 20px}h1{font-size:28px;margin:0}h2{font-size:17px;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #c8102e}.sub{color:#555;margin:2px 0 14px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:6px 6px;text-align:left;vertical-align:top}th{font-size:12px;color:#555;text-transform:uppercase;letter-spacing:.04em}.n{text-align:right;white-space:nowrap}.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#555}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0}.kv dt{color:#555}.kv dd{margin:0}.ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ph img{width:150px;height:110px;object-fit:cover;border-radius:4px}.hero img{width:100%;max-height:360px;object-fit:cover;border-radius:6px;margin:6px 0 10px}.hero{display:grid;gap:8px}.ba{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}.ba b{font-size:12px;color:#555}.tot{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0}.tot div b{display:block;font-size:22px}.foot{margin-top:30px;color:#777;font-size:12px}@media print{body{padding:0}h2{break-after:avoid}tr,.ph{break-inside:avoid}}';
+  const css='body{font:14px/1.45 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#16181d;background:#fff;max-width:820px;margin:0 auto;padding:28px 20px}h1{font-size:28px;margin:0}h2{font-size:17px;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #c8102e}.sub{color:#555;margin:2px 0 14px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:6px 6px;text-align:left;vertical-align:top}th{font-size:12px;color:#555;text-transform:uppercase;letter-spacing:.04em}.n{text-align:right;white-space:nowrap}.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#555}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0}.kv dt{color:#555}.kv dd{margin:0}.ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ph figure{margin:0;width:150px}.ph img{width:150px;height:110px;object-fit:cover;border-radius:4px;display:block}.ph figcaption{font-size:11.5px;color:#444;margin-top:3px}.hero img{width:100%;max-height:360px;object-fit:cover;border-radius:6px;margin:6px 0 10px}.hero{display:grid;gap:8px}.ba{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}.ba b{font-size:12px;color:#555}.tot{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0}.tot div b{display:block;font-size:22px}.foot{margin-top:30px;color:#777;font-size:12px}@media print{body{padding:0}h2{break-after:avoid}tr,.ph{break-inside:avoid}}';
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+H((c.name||carLabel())+" build report")+'</title><style>'+css+'</style></head><body>'+
     '<h1>'+H(c.name||(c.year+" "+(MODEL_NAME[c.model]||"944")))+'</h1><p class="sub">'+H(c.year+" "+(MODEL_NAME[c.model]||""))+(c.miles?" · "+num(c.miles)+" miles":"")+' · Report made '+H(new Date().toLocaleDateString())+'</p>'+
-    (carPh.length?'<div class="hero">'+carPh.map(u=>'<img src="'+u+'" alt="">').join("")+'</div>':'')+
+    (carPh.length?'<div class="hero">'+carPh.map(x=>'<img src="'+x.u+'" alt="">').join("")+'</div>':'')+
     '<dl class="kv">'+(c.vin?'<dt>VIN</dt><dd class="code">'+H(String(c.vin).toUpperCase())+'</dd>':'')+(d&&d.ok?'<dt>Built</dt><dd>'+H((d.year||"")+", "+d.plant)+'</dd>':'')+(c.paint?'<dt>Paint code</dt><dd>'+H(c.paint)+'</dd>':'')+(c.interior?'<dt>Interior code</dt><dd>'+H(c.interior)+'</dd>':'')+'</dl>'+
     ((c.opts||[]).length?'<h2>Factory options</h2><table>'+(c.opts||[]).map(optKey).map(k=>'<tr><td class="code">M'+H(k)+'</td><td>'+H(OPTS.get(k)||"")+'</td></tr>').join("")+'</table>':'')+
     '<h2>Summary</h2><div class="tot"><div>Jobs finished<b>'+done.length+'</b></div><div>Spent on finished jobs<b>'+H(money(jm.spent))+'</b></div><div>Service log entries<b>'+S.log.length+'</b></div>'+(fs.avg?'<div>Average fuel economy<b>'+(Math.round(fs.avg*10)/10)+' mpg</b></div>':'')+'</div>'+
@@ -1483,7 +1503,7 @@ function wireReader(){
 }
 /* ---------- Photo viewer: pinch/drag on touch, wheel on desktop, remote arrows on TV ---------- */
 let viewer=null;
-function zoom(src,alt){
+function zoom(src,alt,cap){
   if(viewer) closeViewer(true);
   const z=document.createElement("div"); z.className="zoom"; z.setAttribute("role","dialog"); z.setAttribute("aria-modal","true"); z.setAttribute("aria-label",alt||"Photo");
   z.innerHTML='<div class="zstage"><img alt=""></div>'+
@@ -1493,7 +1513,7 @@ function zoom(src,alt){
     '<button type="button" class="zb" data-z="in" aria-label="Zoom in">+</button>'+
     '<button type="button" class="zb zfit" data-z="fit">Fit</button>'+
     '<button type="button" class="zb zx" data-z="close" aria-label="Close">×</button></div>'+
-    '<p class="zhint">'+(IS_TV?'Arrows move the photo · OK zooms in · Back closes':'Pinch or double-tap to zoom · drag to move')+'</p>';
+    (cap?'<p class="zcap">'+esc(cap)+'</p>':'')+'<p class="zhint">'+(IS_TV?'Arrows move the photo · OK zooms in · Back closes':'Pinch or double-tap to zoom · drag to move')+'</p>';
   const stage=z.querySelector(".zstage"), img=z.querySelector("img"), range=z.querySelector(".zr");
   const barX=z.querySelector(".zbar-x i"), barY=z.querySelector(".zbar-y i");
   img.alt=alt||""; img.draggable=false;

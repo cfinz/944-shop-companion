@@ -467,3 +467,14 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 /* ---------- Build report ---------- */
 .rsheet .card{max-width:900px;height:88vh}
 .rframe{flex:1;min-height:300px;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+/* ---------- Notes on your photos ---------- */
+.thumbs figure{display:flex;flex-direction:column;gap:4px;width:84px}
+.thumbs .thn{display:flex;align-items:center;justify-content:center;gap:4px;width:84px;min-height:26px;padding:3px 4px;border:1px dashed var(--line);border-radius:6px;background:none;color:var(--muted);font:500 11.5px/1.25 var(--f-body);cursor:pointer;text-align:left}
+.thumbs .thn svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+.thumbs .thn.has{border-style:solid;color:var(--fg);background:var(--surface-2);justify-content:flex-start}
+.thumbs .thn.has span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.garage-mode .thumbs figure,.garage-mode .thumbs .thn{width:110px}
+.garage-mode .thumbs .thn{font-size:calc(11.5px * var(--gs,1.4))}
+.pnimg{width:100%;max-height:40vh;object-fit:contain;border-radius:10px;background:var(--surface-2)}
+#pnText{min-height:110px}
+.zoom .zcap{margin:0;padding:8px 16px 4px;text-align:center;color:#fff;font:15px/1.45 Inter,system-ui,sans-serif}

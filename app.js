@@ -757,7 +757,9 @@ function openNameColor(){
     '<div class="row-actions sfoot"><button class="btn" type="button" data-nc="'+NAME_DEFAULT+'">Back to Guards Red</button><button class="btn" type="button" data-sclose>Close</button></div></div>';
   document.body.appendChild(o); const prevOv=document.body.style.overflow; document.body.style.overflow="hidden";
   const close=()=>{ o.remove(); document.body.style.overflow=prevOv; };
-  o.addEventListener("mouseover",e=>{ const b=e.target.closest("[data-nc]"); if(b&&b.title) $("#ncName").textContent=b.title; });
+  /* Name preview on mouse hover only. On iPhone, changing the page during a tap's hover makes the tap a hover and swallows the click. */
+  o.addEventListener("pointerover",e=>{ if(e.pointerType!=="mouse") return; const b=e.target.closest("[data-nc]"); if(b&&b.title) $("#ncName").textContent=b.title; });
+  o.addEventListener("focusin",e=>{ const b=e.target.closest("[data-nc]"); if(b&&b.title&&e.target.matches(":focus-visible")) $("#ncName").textContent=b.title; });
   o.addEventListener("click",e=>{ const b=e.target.closest("[data-nc]");
     if(b){ S.car.nameColor=b.dataset.nc; save("car"); applyNameColor(); const y=window.scrollY; render(); window.scrollTo(0,y); close(); toast("Name color: "+colorName(b.dataset.nc)); return; }
     if(e.target===o||e.target.closest("[data-sclose]")) close(); });

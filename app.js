@@ -936,7 +936,7 @@ document.addEventListener("click",e=>{
 },true);
 
 /* ---------- Garage-mode text size: hold the button, or use Settings ---------- */
-const GS_MIN=1, GS_MAX=2.2;
+const GS_MIN=1, GS_MAX=5;
 const gscale=()=>Math.min(GS_MAX,Math.max(GS_MIN,+S.ui.gscale||1.4));
 function applyScale(){ document.documentElement.style.setProperty("--gs",gscale()); }
 let lpTimer=null, lpFired=false, lpHold=null, popAt=0;
@@ -958,7 +958,7 @@ document.addEventListener("pointerdown",e=>{ const b=e.target.closest("#garageBt
 document.addEventListener("pointermove",e=>{ // still holding: slide left or right to change the size
   if(!lpHold||e.pointerId!==lpHold.id) return;
   if(!lpFired){ if(Math.abs(e.clientX-lpHold.x)>12){ clearTimeout(lpTimer); lpFired=true; openSizePop(); } else return; }
-  const v=lpHold.s+(e.clientX-lpHold.x)/160; setScale(Math.min(GS_MAX,Math.max(GS_MIN,Math.round(v*20)/20))); const r=$("#spRange"); if(r) r.value=Math.round(gscale()*100); popAt=Date.now();
+  const v=lpHold.s+(e.clientX-lpHold.x)/70; setScale(Math.min(GS_MAX,Math.max(GS_MIN,Math.round(v*20)/20))); const r=$("#spRange"); if(r) r.value=Math.round(gscale()*100); popAt=Date.now();
 });
 ["pointerup","pointercancel"].forEach(ev=>document.addEventListener(ev,e=>{ if(lpHold&&e.pointerId===lpHold.id){ clearTimeout(lpTimer); lpHold=null; if(lpFired) popAt=Date.now(); } }));
 document.addEventListener("contextmenu",e=>{ if(e.target.closest("#garageBtn")) e.preventDefault(); });

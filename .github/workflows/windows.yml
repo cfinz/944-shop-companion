@@ -1,0 +1,51 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Bundle the web app (with the parts catalog PDFs)
+        run: windows/prepare.sh
+
+      - name: Build the installer
+        working-directory: windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --x64 --publish never
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 944-shop-companion-windows
+          path: windows/dist/944-Shop-Companion-Setup.exe
+
+      - name: Publish to the "windows-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: Windows app (latest build)
+          prerelease: true
+          files: windows/dist/944-Shop-Companion-Setup.exe
+          body: |
+            Latest Windows build of 944 Shop Companion, built from ${{ github.sha }}.
+            Download 944-Shop-Companion-Setup.exe and run it. The installer isn't code-signed yet, so Windows may show "Windows protected your PC": choose More info, then Run anyway.
+            Content © Clark Fletcher / Clark's Garage, used with permission.

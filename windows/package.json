@@ -1,0 +1,29 @@
+{
+  "name": "944-shop-companion",
+  "productName": "944 Shop Companion",
+  "version": "1.0.0",
+  "description": "Offline shop manual and garage companion for the Porsche 944, built on Clark's Garage.",
+  "main": "main.js",
+  "author": "944 Shop Companion contributors",
+  "license": "MIT",
+  "private": true,
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.cfinz.shopcompanion",
+    "productName": "944 Shop Companion",
+    "files": ["main.js", "www/**/*", "build/icon.png"],
+    "directories": { "output": "dist" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "944 Shop Companion",
+      "artifactName": "944-Shop-Companion-Setup.exe"
+    }
+  }
+}

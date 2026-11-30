@@ -1319,7 +1319,7 @@ const toolNorm=t=>t.toLowerCase().replace(/\(.*?\)/g,"").replace(/\s+/g," ").tri
 function toolsBox(key){
   const L=toolsFor(key); if(!L.length) return "";
   const have=new Set(S.steps["tools|"+key]||[]);
-  return '<details class="panel toolsbox"'+(have.size&&have.size<L.length?' open':'')+'><summary><span>'+ICON.wrench+' What you\'ll need</span><small>'+(have.size?have.size+' of ':'')+L.length+' item'+(L.length===1?'':'s')+(have.size?' ready':'')+'</small></summary><ul class="tlist">'+
+  return '<details class="panel tqp toolsbox"'+(have.size&&have.size<L.length?' open':'')+'><summary><span>'+ICON.wrench+' What you\'ll need</span><small>'+(have.size?have.size+' of ':'')+L.length+' item'+(L.length===1?'':'s')+(have.size?' ready':'')+'</small></summary><ul class="tlist">'+
     L.map((t,i)=>'<li><label class="tick"><input type="checkbox" data-tool="'+i+'"'+(have.has(i)?' checked':'')+'> '+esc(t)+'</label></li>').join("")+'</ul><p class="pad fine bt">Tick each one as you set it out. From the Tools list on this page.</p></details>';
 }
 document.addEventListener("change",e=>{ const el=e.target; if(!el.dataset||el.dataset.tool==null||!current) return;

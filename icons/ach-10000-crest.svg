@@ -58,9 +58,16 @@
     <rect x="439" y="280" width="22" height="34" rx="6" fill="url(#steel)" stroke="#0b0e1c" stroke-width="4"/>
     <path d="M398 330 Q398 310 420 310 H480 Q502 310 502 330 V430 Q502 452 480 452 H420 Q398 452 398 430 Z" fill="#14121a" stroke="#0b0e1c" stroke-width="6"/>
     <path d="M412 324 H488 V334 H412 Z" fill="#2c3036"/>
-    <path d="M426 362 H474 V392 Q474 418 450 430 Q426 418 426 392 Z" fill="url(#brass)" stroke="#0b0e1c" stroke-width="4" stroke-linejoin="round"/>
-    <path d="M432 368 H468 V392 Q468 412 450 422 Q432 412 432 392 Z" fill="none" stroke="#6b4408" stroke-width="2"/>
-    <text x="450" y="404" font-family="Archivo, Arial Black, sans-serif" font-weight="800" font-size="17" fill="#6b4408" text-anchor="middle">944</text>
+    <clipPath id="crestClip"><path d="M426 360 H474 V390 Q474 418 450 432 Q426 418 426 390 Z"/></clipPath>
+    <g clip-path="url(#crestClip)">
+      <rect x="426" y="360" width="48" height="72" fill="#e0a524"/>
+      <g fill="#c8102e"><rect x="450" y="360" width="24" height="7"/><rect x="450" y="374" width="24" height="7"/><rect x="450" y="388" width="24" height="7"/></g>
+      <g fill="#14121a"><rect x="450" y="367" width="24" height="7"/><rect x="450" y="381" width="24" height="7"/></g>
+      <g fill="#c8102e"><rect x="426" y="396" width="24" height="7"/><rect x="426" y="410" width="24" height="7"/><rect x="426" y="424" width="24" height="8"/></g>
+      <g fill="#14121a"><rect x="426" y="403" width="24" height="7"/><rect x="426" y="417" width="24" height="7"/></g>
+    </g>
+    <path d="M426 360 H474 V390 Q474 418 450 432 Q426 418 426 390 Z" fill="none" stroke="#ffe08a" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M426 360 H474 V390 Q474 418 450 432 Q426 418 426 390 Z" fill="none" stroke="#0b0e1c" stroke-width="1.5" stroke-linejoin="round"/>
     <path d="M420 452 H480 V476 H420 Z" fill="#14121a" stroke="#0b0e1c" stroke-width="5"/>
     <path d="M430 476 H470 V712 L454 744 H436 L430 734 Z" fill="url(#steel)" stroke="#0b0e1c" stroke-width="5" stroke-linejoin="round"/>
     <path d="M470 506 L459 520 L470 536 L458 554 L470 572 L459 588 L470 606 L458 624 L470 642 L461 660 L470 678 L462 696" fill="none" stroke="#0b0e1c" stroke-width="4" stroke-linejoin="round"/>

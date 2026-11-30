@@ -746,7 +746,14 @@ const BRIGHTS=[["Amber","#ffb020"],["Orange","#ff7a1a"],["Yellow","#ffd400"],["L
 const NAME_DEFAULT="#c8102e";
 const nameColor=()=>/^#[0-9a-f]{6}$/i.test(S.car.nameColor||"")?S.car.nameColor:NAME_DEFAULT;
 const colorName=c=>{ const f=[...PAINTS,...BRIGHTS].find(x=>x[1].toLowerCase()===c.toLowerCase()); return f?f[0]:c; };
-function applyNameColor(){ document.documentElement.style.setProperty("--name-color",nameColor()); }
+function lum(hex){ const c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)); return .2126*c[0]+.7152*c[1]+.0722*c[2]; }
+function applyNameColor(){
+  const c=nameColor(), L=lum(c), dark=effTheme()==="dark", r=document.documentElement.style;
+  r.setProperty("--name-color",c);
+  /* A soft halo keeps dark paints readable on the dark theme, and light paints readable on the light theme. */
+  r.setProperty("--name-shadow", dark&&L<.12 ? "0 0 1px rgba(255,255,255,.9),0 0 4px rgba(255,255,255,.55)"
+    : !dark&&L>.55 ? "0 0 1px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.6)" : "none");
+}
 function openNameColor(){
   const cur=nameColor(), sw=([n,c])=>'<button type="button" data-nc="'+c+'" style="background:'+c+'" aria-pressed="'+(c.toLowerCase()===cur.toLowerCase())+'" aria-label="'+esc(n)+'" title="'+esc(n)+'"></button>';
   const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Name color");
@@ -881,6 +888,7 @@ document.addEventListener("submit",e=>{
 function effTheme(){ const t=S.ui.theme||"dark"; return t!=="system"?t:((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"); }
 function applyTheme(){
   if(themeAttr()) document.documentElement.setAttribute("data-theme",themeAttr()); else document.documentElement.removeAttribute("data-theme");
+  try{ applyNameColor(); }catch(e){}
   const b=document.getElementById("themeBtn"); if(!b) return; const dark=effTheme()==="dark";
   b.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode"); b.title=b.getAttribute("aria-label");
   b.innerHTML=dark?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';

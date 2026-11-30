@@ -491,7 +491,8 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 .toolsbox > summary small{font-family:var(--f-body);font-weight:500;white-space:nowrap}
 
 /* Car name color */
-.carname{color:var(--name-color,#c8102e)}
+.carname{color:var(--name-color,#c8102e);text-shadow:var(--name-shadow,none)}
+.buildname{text-shadow:var(--name-shadow,none)}
 .swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);flex:none}
 .ncrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .ncgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}

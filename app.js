@@ -50,7 +50,7 @@ const STARTER = [
 ];
 
 /* ---------- Content (loaded from data/) ---------- */
-let PAGES = {}, FILES = new Set();
+let PAGES = {}, FILES = new Set(), PRICES = {};
 const ITEMS = [], BYKEY = new Map();
 function codeOf(f){ if(/\.pdf$/.test(f)) return "PDF"; const m=f.match(/^([a-z]+)-(\d+)\.htm$/); return m?(m[1]+"-"+m[2]).toUpperCase():(f==="under_construction.htm"?"WIP":""); }
 function tagsOf(g,t,f){
@@ -476,6 +476,7 @@ function viewParts(){
     '<div class="body"><span class="t">'+esc(p.name)+'</span><span class="s">'+(p.pn?'<span class="code">'+esc(p.pn)+'</span>':'')+
       (editPrice===p.id?'</span><form class="costedit" data-priceform="'+esc(p.id)+'"><span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="'+(p.price!==""&&p.price!=null?esc(p.price):"")+'" placeholder="Price each" aria-label="Price each"><span>×</span><input class="qty" type="number" inputmode="numeric" min="1" step="1" value="'+esc(p.qty||1)+'" aria-label="Quantity"><button class="btn small primary" type="submit">Save</button></form>':
       '<button class="costchip'+(p.price!==""&&p.price!=null?' has':'')+'" type="button" data-pprice="'+esc(p.id)+'">'+(+p.qty>1?esc(p.qty)+' × ':'')+(p.price!==""&&p.price!=null?money(+p.price):'+ Add price')+(+p.qty>1&&p.price?' = '+money(cost(p)):'')+'</button></span>')+
+      (p.src?'<span class="fine">'+(p.url&&/^https:\/\//.test(p.url)?'<a class="ext" href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.src)+'</a>':esc(p.src))+'</span>':'')+
       (it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+'</div>'+
     '<button class="iconbtn" type="button" data-pdel="'+esc(p.id)+'" aria-label="Delete part">'+ICON.x+'</button></li>'; };
   const need=P.filter(p=>!p.bought), got=P.filter(p=>p.bought);
@@ -863,7 +864,8 @@ function partsOn(key){
     name=name.replace(PNRE,"").replace(/\s*[-–(]\s*$/,"").trim();
     const pm=full.match(/\$\s?(\d+(?:\.\d\d)?)/);
     const fit=cells.filter(c=>c!==pnCell&&c!==name&&!/^\$/.test(c)).join(" · ");
-    out.push({pn,name:name||"Part",fit,price:pm?+pm[1]:null});
+    const offers=(PRICES.prices||{})[pn.replace(/ /g,"")]||[];
+    out.push({pn,name:name||"Part",fit,clark:pm?+pm[1]:null,offers,price:offers.length?offers[0].price:(pm?+pm[1]:null),src:offers.length?offers[0].seller+(offers[0].brand?" · "+offers[0].brand:""):(pm?"Clark's Garage (older price)":"")});
   });
   return partsOnCache[key]=out;
 }
@@ -875,7 +877,10 @@ function openPartsPicker(key){
   o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Parts Clark lists for</p><h3>'+esc(fullTitle(it))+'</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
     '<p class="fine">Tick the parts you need. Rows cover different years and models, so pick the ones for your '+esc(carLabel())+'. Prices are shown where Clark gave one.</p>'+
     '<label class="tick allrow"><input type="checkbox" id="ppAll"> Select all ('+list.length+')</label>'+
-    '<ul class="pplist">'+list.map((p,i)=>'<li><label class="tick"><input type="checkbox" data-pp="'+i+'"><span class="pp"><span class="t">'+esc(p.name)+'</span><span class="s"><span class="code">'+esc(p.pn)+'</span>'+(p.price!=null?'<b>'+money(p.price)+'</b>':'<span>Price unknown</span>')+'</span>'+(p.fit?'<span class="fine">'+esc(p.fit)+'</span>':'')+'</span></label></li>').join("")+'</ul>'+
+    '<ul class="pplist">'+list.map((p,i)=>'<li><label class="tick"><input type="checkbox" data-pp="'+i+'"><span class="pp"><span class="t">'+esc(p.name)+'</span><span class="s"><span class="code">'+esc(p.pn)+'</span>'+(p.price!=null?'<b>'+money(p.price)+'</b>':'<span>No price found</span>')+'</span>'+(p.fit?'<span class="fine">'+esc(p.fit)+'</span>':'')+
+      (p.offers.length?'<span class="offers">'+p.offers.map(o=>'<a class="ext" href="'+esc(o.url)+'" target="_blank" rel="noopener">'+esc(o.seller)+' · '+(o.oem?'<b class="oem">Genuine Porsche</b>':esc(o.brand||"Aftermarket"))+' '+money(o.price)+'</a>').join("")+'</span>':'')+
+      (p.clark!=null?'<span class="fine">Clark\'s price when he wrote the page: '+money(p.clark)+'</span>':'')+'</span></label></li>').join("")+'</ul>'+
+    (PRICES.asof?'<p class="fine">Prices: FCP Euro snapshot from '+esc(fmtDate(PRICES.asof))+'. The lowest is used when you add a part; tap a seller to check today\'s price. Suncoast Porsche, Pelican Parts and Rennline couldn\'t be checked automatically.</p>':'')+
     '<div class="row-actions sfoot"><button class="btn primary" type="button" id="ppAdd" disabled>Add to parts list</button><button class="btn" type="button" id="ppOther">Add a different part</button></div></div>';
   document.body.appendChild(o); document.body.style.overflow="hidden";
   const close=()=>{ o.remove(); document.body.style.overflow=""; };
@@ -886,7 +891,7 @@ function openPartsPicker(key){
     if(e.target===o||e.target.closest("[data-sclose]")){ close(); return; }
     if(e.target.closest("#ppOther")){ close(); pendingPartPage=key; goGarage("parts"); setTimeout(()=>{ const n=$("#pName"); if(n) n.focus(); },60); return; }
     if(e.target.closest("#ppAdd")){ const pick=boxes().filter(b=>b.checked).map(b=>list[+b.dataset.pp]); let n=0;
-      pick.forEach(p=>{ if(S.parts.some(x=>x.pn===p.pn&&x.k===key)) return; S.parts.push({id:uidMake(),name:p.name.slice(0,120),pn:p.pn,price:p.price!=null?p.price:"",qty:1,bought:false,k:key,at:Date.now()}); n++; });
+      pick.forEach(p=>{ if(S.parts.some(x=>x.pn===p.pn&&x.k===key)) return; S.parts.push({id:uidMake(),name:p.name.slice(0,120),pn:p.pn,price:p.price!=null?p.price:"",src:p.src||"",url:p.offers.length?p.offers[0].url:"",qty:1,bought:false,k:key,at:Date.now()}); n++; });
       save("parts"); close(); const y=window.scrollY; render(); window.scrollTo(0,y); toast(n?n+" part"+(n===1?"":"s")+" added to your list":"Those are already on your list"); }
   });
   o.addEventListener("keydown",e=>{ if(e.key==="Escape"||(IS_TV&&e.key==="Backspace")){ e.preventDefault(); close(); } });
@@ -1144,9 +1149,10 @@ let loaded=false;
 render();
 Promise.all([
   fetch("data/pages.json").then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }),
-  fetch("data/files.json").then(r=>r.ok?r.json():[]).catch(()=>[])
-]).then(([p,f])=>{
-  PAGES=p; FILES=new Set(f); buildIndex(); loaded=true;
+  fetch("data/files.json").then(r=>r.ok?r.json():[]).catch(()=>[]),
+  fetch("data/prices.json").then(r=>r.ok?r.json():{}).catch(()=>({}))
+]).then(([p,f,pr])=>{
+  PAGES=p; FILES=new Set(f); PRICES=pr||{}; buildIndex(); loaded=true;
   $("#q").placeholder="Search "+Object.keys(PAGES).length+" pages, codes, notes";
   render();
   if(IS_TV){ const c=document.querySelector(".chip,[data-open]"); if(c) c.focus(); }

@@ -2,7 +2,7 @@
 """Write sw.js with a precache list of every file the app needs offline."""
 import hashlib, json, os, sys
 R = sys.argv[1] if len(sys.argv) > 1 else "."
-core = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "data/pages.json", "data/files.json",
+core = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "data/pages.json", "data/files.json", "data/prices.json",
         "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"] + ["fonts/" + f for f in sorted(os.listdir(os.path.join(R, "fonts")))]
 files = [f for f in json.load(open(os.path.join(R, "data", "files.json"))) if not f.lower().endswith(".pdf")]  # PDFs are cached when first opened
 h = hashlib.sha1()

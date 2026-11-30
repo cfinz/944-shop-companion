@@ -37,6 +37,8 @@ garage, even with no signal.
 - **Light / dark** switch at the top, or match the device.
 - **Parts for a job**: “Add part” on a page (or “Parts” on a job) lists the parts Clark gives for that
   procedure, with part numbers, to tick and add to the parts list.
+- **Part prices**: a dated snapshot of FCP Euro prices for the part numbers Clark lists
+  (`tools/price_snapshot.py`, see the notes in that file on which sellers can be checked).
 - **Work progress photos**: before, during and after photos for each job, shown on its page.
 - **Suggested jobs** on the Project tab, from Porsche's maintenance schedule (as given in Clark's
   Maintenance Schedule) for the car's mileage, checked against the service log.

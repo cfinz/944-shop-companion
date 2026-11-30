@@ -30,13 +30,22 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           npm install --no-audit --no-fund
-          npx electron-builder --win nsis --x64 --publish never
+          V="1.0.${{ github.run_number }}"
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version="$V"
+          # Microsoft Store package. The Store signs it on submission. Identity values come from
+          # Partner Center (Product identity page), set as repository variables.
+          npx electron-builder --win appx --x64 --publish never -c.extraMetadata.version="$V" \
+            -c.appx.identityName="${{ vars.STORE_IDENTITY_NAME || '944ShopCompanion' }}" \
+            -c.appx.publisher="${{ vars.STORE_PUBLISHER || 'CN=944ShopCompanionDev' }}" \
+            -c.appx.publisherDisplayName="${{ vars.STORE_PUBLISHER_NAME || '944 Shop Companion' }}"
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: 944-shop-companion-windows
-          path: windows/dist/944-Shop-Companion-Setup.exe
+          path: |
+            windows/dist/944-Shop-Companion-Setup.exe
+            windows/dist/944-Shop-Companion-Store.appx
 
       - name: Publish to the "windows-latest" release
         uses: softprops/action-gh-release@v2
@@ -44,8 +53,11 @@ jobs:
           tag_name: windows-latest
           name: Windows app (latest build)
           prerelease: true
-          files: windows/dist/944-Shop-Companion-Setup.exe
+          files: |
+            windows/dist/944-Shop-Companion-Setup.exe
+            windows/dist/944-Shop-Companion-Store.appx
           body: |
             Latest Windows build of 944 Shop Companion, built from ${{ github.sha }}.
             Download 944-Shop-Companion-Setup.exe and run it. The installer isn't code-signed yet, so Windows may show "Windows protected your PC": choose More info, then Run anyway.
+            944-Shop-Companion-Store.appx is the package to upload to the Microsoft Store in Partner Center.
             Content © Clark Fletcher / Clark's Garage, used with permission.

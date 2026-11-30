@@ -14,9 +14,25 @@
   "build": {
     "appId": "io.github.cfinz.shopcompanion",
     "productName": "944 Shop Companion",
-    "files": ["main.js", "www/**/*", "build/icon.png"],
-    "directories": { "output": "dist" },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "files": [
+      "main.js",
+      "www/**/*",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -24,6 +40,18 @@
       "createDesktopShortcut": true,
       "shortcutName": "944 Shop Companion",
       "artifactName": "944-Shop-Companion-Setup.exe"
+    },
+    "appx": {
+      "identityName": "944ShopCompanion",
+      "publisher": "CN=944ShopCompanionDev",
+      "publisherDisplayName": "944 Shop Companion",
+      "applicationId": "ShopCompanion",
+      "displayName": "944 Shop Companion",
+      "backgroundColor": "#c4161c",
+      "languages": [
+        "en-US"
+      ],
+      "artifactName": "944-Shop-Companion-Store.${ext}"
     }
   }
 }

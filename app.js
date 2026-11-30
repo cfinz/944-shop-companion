@@ -101,7 +101,9 @@ function normalizeState(){
   if(!S.car.id) S.car.id="main";
 }
 normalizeState();
-if(S.ui&&S.ui.theme) document.documentElement.setAttribute("data-theme",S.ui.theme);
+/* Night Shift (dark) is the default look; "system" follows the device. */
+function themeAttr(){ const t=(S.ui&&S.ui.theme)||"dark"; return t==="system"?null:t; }
+if(themeAttr()) document.documentElement.setAttribute("data-theme",themeAttr());
 
 /* ---------- Optional account sync (only inside a Claude artifact) ---------- */
 let db=null, uid=null, sync="local";
@@ -472,11 +474,16 @@ function wireSteps(key){
   lis.forEach((li,i)=>{ li.classList.add("step"); li.classList.toggle("done",done.has(i));
     const b=document.createElement("button"); b.type="button"; b.className="stepck"; b.dataset.step=i; b.setAttribute("role","checkbox"); b.setAttribute("aria-checked",done.has(i)); b.setAttribute("aria-label","Step done"); b.innerHTML="<span></span>";
     li.insertBefore(b,li.firstChild); });
-  const bar=document.createElement("div"); bar.className="stepbar"; bar.id="stepbar"; $("#doc").before(bar); stepBar(key,lis.length);
+  const bar=document.createElement("div"); bar.className="stepbar"; bar.id="stepbar"; $("#doc").before(bar);
+  const nb=document.createElement("div"); nb.className="nextbar"; nb.innerHTML='<button class="btn primary" type="button" id="nextStep"></button>'; $("#doc").after(nb);
+  stepBar(key,lis.length);
 }
 function stepBar(key,total){
   const n=(S.steps[key]||[]).length, bar=$("#stepbar"); if(!bar) return;
-  bar.innerHTML='<span><b>'+n+'</b> of '+total+' steps ticked off</span>'+(n?'<button class="btn small" type="button" id="clearSteps">Start over</button>':'<span class="fine">Tap the box beside a step as you finish it.</span>');
+  const done=new Set(S.steps[key]||[]), lis=[...document.querySelectorAll("#doc ol > li")], cur=lis.findIndex((li,i)=>!done.has(i));
+  lis.forEach((li,i)=>li.classList.toggle("current",i===cur&&n>0));
+  const nx=$("#nextStep"); if(nx){ nx.disabled=cur<0; nx.innerHTML=cur<0?'All steps done':'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>'+(n?'Done, next step':'Done with step 1'); }
+  bar.innerHTML='<span class="sprog"><i style="width:'+(total?Math.round(n/total*100):0)+'%"></i></span><span><b>'+n+'</b> of '+total+' steps ticked off</span>'+(n?'<button class="btn small" type="button" id="clearSteps">Start over</button>':'<span class="fine">Tap the box beside a step as you finish it.</span>');
 }
 function toggleStep(key,i,btn){
   const arr=new Set(S.steps[key]||[]); if(arr.has(i)) arr.delete(i); else arr.add(i);
@@ -635,7 +642,7 @@ function viewGarage(){
 function goGarage(sub){ S.ui.gtab=sub; lsSet("ui",S.ui); current=null; backStack.length=0; $("#q").value=""; if(location.hash!=="#garage") location.hash="#garage"; else render(); window.scrollTo(0,0); }
 
 document.addEventListener("click",e=>{
-  const t=e.target.closest("[data-gtab],[data-tq],[data-pbought],[data-pdel],[data-ldel],[data-logsvc],[data-step],#pUnlink,#ivReset,#clearSteps,#bkSave,#garageBtn,#toParts,[data-tph]");
+  const t=e.target.closest("[data-gtab],[data-tq],[data-pbought],[data-pdel],[data-ldel],[data-logsvc],[data-step],#nextStep,#pUnlink,#ivReset,#clearSteps,#bkSave,#garageBtn,#toParts,[data-tph]");
   if(!t) return;
   const keep=()=>{ const y=window.scrollY; render(); window.scrollTo(0,y); };
   if(t.dataset.tph){ const id=t.dataset.tph; if(openTaskPh.has(id)) openTaskPh.delete(id); else openTaskPh.add(id); keep(); return; }
@@ -646,6 +653,9 @@ document.addEventListener("click",e=>{
   if(t.dataset.ldel){ const i=S.log.findIndex(x=>x.id===t.dataset.ldel); if(i>=0){ const [g]=S.log.splice(i,1); save("log"); keep(); toast("Log entry deleted",()=>{ S.log.splice(i,0,g); save("log"); keep(); }); } return; }
   if(t.dataset.logsvc){ const s=SVC.find(x=>x.id===t.dataset.logsvc); logPrefill={what:s.name,svc:[s.id]}; render(); const f=$("#addLog"); if(f){ f.scrollIntoView({block:"start"}); const w=$("#lMiles"); if(w) w.focus({preventScroll:true}); } return; }
   if(t.dataset.step!=null){ e.stopPropagation(); if(current) toggleStep(current.key,+t.dataset.step,t); return; }
+  if(t.id==="nextStep"){ if(!current) return; const lis=[...document.querySelectorAll("#doc ol > li")], done=new Set(S.steps[current.key]||[]), i=lis.findIndex((li,j)=>!done.has(j));
+    if(i<0) return; toggleStep(current.key,i,lis[i].querySelector(".stepck")); const nxt=document.querySelector("#doc li.step.current");
+    if(nxt){ const y=nxt.getBoundingClientRect().top+window.scrollY-window.innerHeight/3; window.scrollTo({top:Math.max(0,y),behavior:"smooth"}); } return; }
   if(t.id==="pUnlink"){ pendingPartPage=null; keep(); return; }
   if(t.id==="ivReset"){ S.maint={}; save("maint"); keep(); toast("Intervals reset to Clark's defaults"); return; }
   if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
@@ -721,7 +731,7 @@ function viewSettings(){
     '<div class="panel"><h3>Display</h3><div class="pad col"><label class="tick"><input type="checkbox" id="setGarage"'+(S.ui.garage?' checked':'')+'> Garage mode: bigger text, and the screen stays on</label>'+
       '<label class="scalerow" for="setScale"><span>Garage mode text size <b id="setScaleVal">'+Math.round(gscale()*100)+'%</b></span><input type="range" id="setScale" min="'+GS_MIN*100+'" max="'+GS_MAX*100+'" step="5" value="'+Math.round(gscale()*100)+'"></label>'+
       '<p class="fine">Tip: hold the garage mode button at the top to change the size from any page.</p>'+
-      '<label class="tick">Colors <select id="setTheme" class="sel"><option value=""'+(!S.ui.theme?' selected':'')+'>Match my device</option><option value="light"'+(S.ui.theme==="light"?' selected':'')+'>Light</option><option value="dark"'+(S.ui.theme==="dark"?' selected':'')+'>Dark</option></select></label></div></div>'+
+      '<label class="tick">Colors <select id="setTheme" class="sel"><option value="dark"'+(!S.ui.theme||S.ui.theme==="dark"?' selected':'')+'>Night Shift (dark)</option><option value="light"'+(S.ui.theme==="light"?' selected':'')+'>Light</option><option value="system"'+(S.ui.theme==="system"?' selected':'')+'>Match my device</option></select></label></div></div>'+
     '<div class="panel"><h3>Your data</h3><div class="pad col"><p class="fine">Save everything to a file, or restore from one.</p><div class="row-actions"><button class="btn" type="button" data-gogarage="backup">'+ICON.down+'Backup and restore</button><button class="btn" type="button" id="rerunSetup">Run first-time setup again</button></div></div></div>'+
     '</div>'+creditLine()+
   '</section>';
@@ -837,9 +847,9 @@ document.addEventListener("submit",e=>{
 });
 
 /* ---------- Light / dark switch ---------- */
-function effTheme(){ return S.ui.theme||((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"); }
+function effTheme(){ const t=S.ui.theme||"dark"; return t!=="system"?t:((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"); }
 function applyTheme(){
-  if(S.ui.theme) document.documentElement.setAttribute("data-theme",S.ui.theme); else document.documentElement.removeAttribute("data-theme");
+  if(themeAttr()) document.documentElement.setAttribute("data-theme",themeAttr()); else document.documentElement.removeAttribute("data-theme");
   const b=document.getElementById("themeBtn"); if(!b) return; const dark=effTheme()==="dark";
   b.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode"); b.title=b.getAttribute("aria-label");
   b.innerHTML=dark?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';

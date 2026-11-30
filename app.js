@@ -107,10 +107,10 @@ if(themeAttr()) document.documentElement.setAttribute("data-theme",themeAttr());
 
 /* ---------- Optional account sync (only inside a Claude artifact) ---------- */
 let db=null, uid=null, sync="local";
-const dirty={}, inflight={}, again={}, timers={}, localAt={};
+const dirty={}, inflight={}, again={}, timers={}, localAt=lsGet("at")||{}; let syncErr="";
 function setSync(s){ sync=s; const el=document.getElementById("syncline"); if(el) el.replaceWith(syncEl()); }
 function save(k){
-  lsSet(k,S[k]); localAt[k]=Date.now();
+  lsSet(k,S[k]); localAt[k]=Date.now(); lsSet("at",localAt);
   if(!db) return;
   dirty[k]=true; clearTimeout(timers[k]); timers[k]=setTimeout(()=>flush(k), k==="notes"?900:400);
 }
@@ -118,8 +118,9 @@ async function flush(k){
   if(!db) return;
   if(inflight[k]){again[k]=true;return}
   inflight[k]=true;
-  try{ await db.doc("data/users/"+uid+"/"+k).set({v:S[k],at:Date.now()}); if(sync!=="ok") setSync("ok"); }
-  catch(e){ if(e&&e.code==="invalid_argument"){db=null;setSync("local")} else if(e&&e.code==="unavailable"){ again[k]=true } else { setSync("warn") } }
+  /* JSON round trip drops undefined values, which the account store refuses. */
+  try{ await db.doc("data/users/"+uid+"/"+k).set({v:JSON.parse(JSON.stringify(S[k]??null)),at:localAt[k]||Date.now()}); syncErr=""; if(sync!=="ok") setSync("ok"); }
+  catch(e){ syncErr=k+": "+((e&&(e.code||e.message))||"error"); if(e&&e.code==="unavailable"){ again[k]=true } else { setSync("warn") } }
   inflight[k]=false;
   if(again[k]){again[k]=false; setTimeout(()=>flush(k),1500)} else dirty[k]=false;
 }
@@ -134,7 +135,9 @@ async function initSync(){
     KEYS.forEach(k=>{
       db.doc("data/users/"+uid+"/"+k).onSnapshot(snap=>{
         if(snap.metadata.hasPendingWrites||dirty[k]) return;
-        if(snap.exists&&((snap.data()||{}).at||0)<(localAt[k]||0)) return; // an older write of ours echoing back: ignore it
+        // An account copy older than this device's last change (an echo of an earlier write, or a write that never
+        // reached the account): keep the device's copy and send it up.
+        if(snap.exists&&((snap.data()||{}).at||0)<(localAt[k]||0)){ if(!snap.metadata.fromCache&&!inflight[k]&&!timers[k+"_up"]){ timers[k+"_up"]=setTimeout(()=>{ delete timers[k+"_up"]; if(((snap.data()||{}).at||0)<(localAt[k]||0)&&!dirty[k]){ dirty[k]=true; flush(k); } },1500); } return; }
         if(!snap.metadata.fromCache){ clearTimeout(t); if(sync!=="ok") setSync("ok"); }
         if(snap.exists){
           const v=snap.data().v;
@@ -282,7 +285,7 @@ function viewProject(){
 }
 function syncEl(){
   const span=document.createElement("span"); span.id="syncline";
-  const m={ok:["ok","Synced to your Claude account"],connecting:["","Connecting…"],warn:["warn","Can't reach your account; saved on this device"],device:["ok","Saved on this device"],local:["","Saved on this device"]}[sync]||["","Saved on this device"];
+  const m={ok:["ok","Synced to your Claude account"],connecting:["","Connecting…"],warn:["warn","Can't reach your account; saved on this device"+(syncErr?" ("+syncErr+")":"")],device:["ok","Saved on this device"],local:["","Saved on this device"]}[sync]||["","Saved on this device"];
   span.className="sync "+m[0]; span.innerHTML="<i></i>"; span.appendChild(document.createTextNode(m[1]));
   return span;
 }
@@ -748,11 +751,12 @@ const nameColor=()=>/^#[0-9a-f]{6}$/i.test(S.car.nameColor||"")?S.car.nameColor:
 const colorName=c=>{ const f=[...PAINTS,...BRIGHTS].find(x=>x[1].toLowerCase()===c.toLowerCase()); return f?f[0]:c; };
 function lum(hex){ const c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)); return .2126*c[0]+.7152*c[1]+.0722*c[2]; }
 function applyNameColor(){
-  const c=nameColor(), L=lum(c), dark=effTheme()==="dark", r=document.documentElement.style;
-  r.setProperty("--name-color",c);
+  const c=nameColor(), L=lum(c), dark=effTheme()==="dark";
   /* A soft halo keeps dark paints readable on the dark theme, and light paints readable on the light theme. */
-  r.setProperty("--name-shadow", dark&&L<.12 ? "0 0 1px rgba(255,255,255,.9),0 0 4px rgba(255,255,255,.55)"
-    : !dark&&L>.55 ? "0 0 1px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.6)" : "none");
+  const sh=dark&&L<.12 ? "0 0 1px rgba(255,255,255,.9),0 0 4px rgba(255,255,255,.55)" : !dark&&L>.55 ? "0 0 1px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.6)" : "none";
+  /* A style element rather than inline styles on <html>, which a host page may rewrite. */
+  let st=document.getElementById("nameColorStyle"); if(!st){ st=document.createElement("style"); st.id="nameColorStyle"; document.head.appendChild(st); }
+  st.textContent=":root{--name-color:"+c+";--name-shadow:"+sh+"}";
 }
 function openNameColor(){
   const cur=nameColor(), sw=([n,c])=>'<button type="button" data-nc="'+c+'" style="background:'+c+'" aria-pressed="'+(c.toLowerCase()===cur.toLowerCase())+'" aria-label="'+esc(n)+'" title="'+esc(n)+'"></button>';

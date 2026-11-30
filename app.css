@@ -342,6 +342,7 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 .achfx .card{position:relative;max-width:420px;width:100%;background:var(--surface);color:var(--fg);border:2px solid var(--accent);border-radius:18px;padding:22px 20px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;box-shadow:0 20px 60px rgba(0,0,0,.45);animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
 .achfx .card h3{margin:0;font-family:var(--f-display);font-size:30px;text-transform:uppercase;letter-spacing:.03em;line-height:1.05}
 .achfx .card p{margin:0}
+.achfx .achimg{display:block;width:auto;max-width:100%;height:auto;max-height:46vh;border-radius:12px;border:3px solid #0b0e1c;background:#1f3fb0;animation:pop .45s cubic-bezier(.2,1.4,.4,1) both}
 .achfx .big{font-size:72px;line-height:1;animation:wobble 1.2s ease-in-out .5s 2}
 .achfx .pstrip{align-items:center}
 .achfx .joke{font-size:17px}
@@ -349,7 +350,7 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 @keyframes pop{0%{transform:scale(.3) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
 @keyframes wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg) scale(1.1)}75%{transform:rotate(14deg) scale(1.1)}}
 @keyframes fadein{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.achfx .card,.achfx .big{animation:none}}
+@media (prefers-reduced-motion:reduce){.achfx .card,.achfx .big,.achfx .achimg{animation:none}}
 /* pop-up sheets: parts picker, work progress */
 .sheet{position:fixed;inset:0;z-index:140;background:rgba(10,11,14,.6);display:flex;align-items:flex-end;justify-content:center;animation:fadein .2s ease-out}
 .sheet .card{background:var(--surface);color:var(--fg);width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;box-shadow:0 -10px 40px rgba(0,0,0,.35);animation:slideup .25s ease-out}

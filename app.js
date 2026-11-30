@@ -849,8 +849,8 @@ const ACH=[
  {amt:100,title:"Benjamin Has Left the Building",joke:"A hundred dollars in, and the car hasn't even noticed.",icon:"💵"},
  {amt:500,title:"Parts Counter Regular",joke:"The parts guy now knows your name, your VIN and your sigh.",icon:"🧾"},
  {amt:1000,title:"Four-Figure Club",joke:"A grand in and it still drips. It's not a leak, it's marking its territory.",icon:"🛢️"},
- {amt:5000,title:"Certified Money Pit",joke:"Porsche: a German word meaning \"there goes the vacation fund.\"",icon:"🕳️"},
- {amt:10000,title:"Could've Bought Another 944",joke:"Ten grand. You could have bought a second 944. It would also need a timing belt.",icon:"🏆"}
+ {amt:5000,title:"Certified Money Pit",joke:"Porsche: a German word, meaning \"sorry kids, there goes the vacation fund!\"",icon:"🪙",img:"icons/ach-5000.svg",alt:"A drip pan under the engine, filling with gold coins instead of oil"},
+ {amt:10000,title:"Could've Bought Another 944",joke:"Ten grand. You could have bought a second 944. It would also need a timing belt.",icon:"🏆",img:"icons/ach-10000.svg",alt:"A red 944 S2 sliding through a moonlit mountain pass, pop-up headlights up"}
 ];
 const jobCost=t=>+t.cost||0;
 function jobMoney(){ let spent=0,pending=0; S.tasks.forEach(t=>{ if(t.done) spent+=jobCost(t); else pending+=jobCost(t); }); return {spent,pending}; }
@@ -877,7 +877,7 @@ function showAch(a){
   const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
   const o=document.createElement("div"); o.className="achfx"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Achievement unlocked");
   let rain=""; if(!reduce){ const bits=["💸","💵","🔧","🪙","💰","🔩"]; for(let i=0;i<42;i++) rain+='<i style="left:'+(Math.random()*100).toFixed(1)+'%;animation-delay:'+(Math.random()*1.6).toFixed(2)+'s;animation-duration:'+(2.2+Math.random()*1.8).toFixed(2)+'s;font-size:'+(18+Math.random()*22|0)+'px">'+bits[i%bits.length]+'</i>'; }
-  o.innerHTML='<div class="rain" aria-hidden="true">'+rain+'</div><div class="card"><p class="eyebrow">Achievement unlocked · '+money(a.amt)+' spent</p><div class="big" aria-hidden="true">'+a.icon+'</div><h3>'+esc(a.title)+'</h3><p class="joke">'+esc(a.joke)+'</p>'+
+  o.innerHTML='<div class="rain" aria-hidden="true">'+rain+'</div><div class="card"><p class="eyebrow">Achievement unlocked · '+money(a.amt)+' spent</p>'+(a.img?'<img class="achimg" src="'+a.img+'" alt="'+esc(a.alt||"")+'">':'<div class="big" aria-hidden="true">'+a.icon+'</div>')+'<h3>'+esc(a.title)+'</h3><p class="joke">'+esc(a.joke)+'</p>'+
     '<p class="fine">Mark the moment with a photo of the car as it is now, or of your face when you added up the receipts.</p>'+stripHTML(own("ach:"+a.amt))+
     '<div class="row-actions"><button class="btn primary" type="button" id="achClose">Keep wrenching</button></div></div>';
   document.body.appendChild(o); fillStrips();

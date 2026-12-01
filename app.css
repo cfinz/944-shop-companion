@@ -502,3 +502,6 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 .ncgrid button[aria-pressed="true"]{outline:3px solid var(--fg);outline-offset:2px}
 .nclist{display:flex;flex-direction:column;gap:4px}
 .ncname{font-weight:600;min-height:1.4em}
+.chiprow .partsin{align-self:center;font-size:12px}
+.task .tlink{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.task .tlink:hover{color:var(--accent)}

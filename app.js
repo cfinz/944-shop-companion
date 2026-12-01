@@ -109,7 +109,22 @@ if(themeAttr()) document.documentElement.setAttribute("data-theme",themeAttr());
 let db=null, uid=null, sync="local";
 const dirty={}, inflight={}, again={}, timers={}, localAt=lsGet("at")||{}; let syncErr="";
 function setSync(s){ sync=s; const el=document.getElementById("syncline"); if(el) el.replaceWith(syncEl()); }
+/* A job's estimate follows the parts on its list: parts already listed fill an empty estimate,
+   and parts added, repriced or removed later move the estimate by that amount (manual edits are kept). */
+let costSyncing=false;
+const partsTotal=k=>Math.round(S.parts.filter(p=>p.k===k).reduce((a,p)=>a+(+p.price||0)*(+p.qty||1),0)*100)/100;
+function syncJobCosts(){
+  let ch=false;
+  (S.tasks||[]).forEach(t=>{
+    if(!t.k||t.done) return; const cur=partsTotal(t.k);
+    if(t.partsSeen==null){ if(cur&&!(+t.cost)){ t.cost=cur; } t.partsSeen=cur; ch=true; return; }
+    const d=Math.round((cur-t.partsSeen)*100)/100; if(!d) return;
+    t.cost=Math.max(0,Math.round(((+t.cost||0)+d)*100)/100); t.partsSeen=cur; ch=true;
+  });
+  return ch;
+}
 function save(k){
+  if((k==="parts"||k==="tasks")&&!costSyncing&&S.parts&&S.tasks){ costSyncing=true; try{ if(syncJobCosts()&&k!=="tasks") save("tasks"); }finally{ costSyncing=false; } }
   lsSet(k,S[k]); localAt[k]=Date.now(); lsSet("at",localAt);
   if(!db) return;
   dirty[k]=true; clearTimeout(timers[k]); timers[k]=setTimeout(()=>flush(k), k==="notes"?900:400);
@@ -263,7 +278,7 @@ function viewProject(){
   const open=T.filter(t=>!t.done), closed=T.filter(t=>t.done);
   const taskRow=t=>{const it=t.k&&itemFor(t.k);return '<li class="task'+(t.done?' done':'')+'">'+
     '<button class="check" type="button" role="checkbox" aria-checked="'+!!t.done+'" data-toggle="'+esc(t.id)+'" aria-label="Mark done"><span></span></button>'+
-    '<div class="body"><span class="t">'+esc(t.text)+'</span>'+(it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+(t.done&&t.doneAt?'<span style="font-size:12px;color:var(--muted)">Done '+esc(new Date(t.doneAt).toLocaleDateString())+'</span>':'')+
+    '<div class="body">'+(it?'<button class="t tlink" type="button" data-open="'+esc(it.key)+'">'+esc(t.text)+'</button>':'<span class="t">'+esc(t.text)+'</span>')+(it?'<button class="linkchip" type="button" data-open="'+esc(it.key)+'">'+ICON.link+'<span>'+(it.code?'<span class="code">'+esc(it.code)+'</span> ':'')+esc(fullTitle(it))+'</span></button>':'')+(t.done&&t.doneAt?'<span style="font-size:12px;color:var(--muted)">Done '+esc(new Date(t.doneAt).toLocaleDateString())+'</span>':'')+
     '<span class="chiprow">'+costChip(t)+(t.k&&PAGES[t.k]?'<button class="costchip" type="button" data-tparts="'+esc(t.k)+'">'+ICON.cart+'Parts</button>':'')+'</span>'+((phCounts.get("t:"+t.id)||openTaskPh.has(t.id))?stripHTML("t:"+t.id):'')+'</div>'+
     '<button class="iconbtn'+(phCounts.get("t:"+t.id)?' on':'')+'" type="button" data-tph="'+esc(t.id)+'" aria-label="Photos for this job">'+ICON.cam+'</button>'+
     '<button class="iconbtn" type="button" data-del="'+esc(t.id)+'" aria-label="Delete job">'+ICON.x+'</button></li>'};
@@ -857,7 +872,8 @@ function jobMoney(){ let spent=0,pending=0; S.tasks.forEach(t=>{ if(t.done) spen
 let editCost=null, achShowing=false;
 function costChip(t){
   if(editCost===t.id) return '<form class="costedit" data-costform="'+esc(t.id)+'"><span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="'+(t.cost!=null&&t.cost!==""?esc(t.cost):"")+'" placeholder="'+(typicalCost(t)?(t.done?'Typical $':'Avg. $')+typicalCost(t):(t.done?'What it cost':'Estimate'))+'" aria-label="Cost of this job"><button class="btn small primary" type="submit">Save</button>'+(typicalCost(t)?'<span class="fine wide">Typical DIY parts cost for this job. Yours will vary.</span>':'')+'</form>';
-  return '<button class="costchip'+(t.cost?' has':'')+'" type="button" data-cost="'+esc(t.id)+'">'+(t.cost?money(+t.cost)+(t.done?'':' est.'):'+ Add cost')+'</button>';
+  const pt=t.k?partsTotal(t.k):0;
+  return '<button class="costchip'+(t.cost?' has':'')+'" type="button" data-cost="'+esc(t.id)+'">'+(t.cost?money(+t.cost)+(t.done?'':' est.'):'+ Add cost')+'</button>'+(pt&&!t.done?'<span class="fine partsin">'+money(pt)+' in parts</span>':'');
 }
 function achPanel(){
   const got=ACH.filter(a=>S.ach[a.amt]);

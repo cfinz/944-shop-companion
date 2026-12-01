@@ -505,3 +505,6 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 .chiprow .partsin{align-self:center;font-size:12px}
 .task .tlink{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .task .tlink:hover{color:var(--accent)}
+.sheet .card{max-height:min(88vh,88dvh)}
+.ppbar{position:sticky;top:-16px;z-index:2;margin:-4px -16px 0;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sheet .card .sfoot{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom,0px));background:var(--surface);padding:10px 0 4px;margin-bottom:-4px;border-top:1px solid var(--line)}

@@ -973,7 +973,7 @@ function openPartsPicker(key){
   const it=itemFor(key);
   const o=document.createElement("div"); o.className="sheet"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Parts for this job");
   o.innerHTML='<div class="card"><div class="shead"><div><p class="eyebrow">Parts Clark lists for</p><h3>'+esc(fullTitle(it))+'</h3></div><button class="iconbtn" type="button" data-sclose aria-label="Close">'+ICON.x+'</button></div>'+
-    '<p class="fine">Tick the parts you need. Rows cover different years and models, so pick the ones for your '+esc(carLabel())+'. Prices are shown where Clark gave one.</p>'+
+    '<div class="ppbar"><span class="fine" id="ppCount">Nothing ticked yet</span><button class="btn primary small" type="button" id="ppAddTop" disabled>Add to parts list</button></div>'+'<p class="fine">Tick the parts you need. Rows cover different years and models, so pick the ones for your '+esc(carLabel())+'. Prices are shown where Clark gave one.</p>'+
     '<label class="tick allrow"><input type="checkbox" id="ppAll"> Select all ('+list.length+')</label>'+
     '<ul class="pplist">'+list.map((p,i)=>'<li><label class="tick"><input type="checkbox" data-pp="'+i+'"><span class="pp"><span class="t">'+esc(p.name)+'</span><span class="s"><span class="code">'+esc(p.pn)+'</span>'+(p.price!=null?'<b>'+money(p.price)+'</b>':'<span>No price found</span>')+'</span>'+(p.fit?'<span class="fine">'+esc(p.fit)+'</span>':'')+
       (p.offers.length?'<span class="offers">'+p.offers.map(o=>'<a class="ext" href="'+esc(o.url)+'" target="_blank" rel="noopener">'+esc(o.seller)+' · '+(o.oem?'<b class="oem">Genuine Porsche</b>':esc(o.brand||"Aftermarket"))+' '+money(o.price)+'</a>').join("")+'</span>':'')+
@@ -983,12 +983,13 @@ function openPartsPicker(key){
   document.body.appendChild(o); document.body.style.overflow="hidden";
   const close=()=>{ o.remove(); document.body.style.overflow=""; };
   const boxes=()=>[...o.querySelectorAll("[data-pp]")];
-  const upd=()=>{ const n=boxes().filter(b=>b.checked).length; const b=o.querySelector("#ppAdd"); b.disabled=!n; b.textContent=n?"Add "+n+" part"+(n===1?"":"s")+" to list":"Add to parts list"; o.querySelector("#ppAll").checked=n===list.length; };
+  const upd=()=>{ const n=boxes().filter(b=>b.checked).length; o.querySelectorAll("#ppAdd,#ppAddTop").forEach(b=>{ b.disabled=!n; b.textContent=n?"Add "+n+" part"+(n===1?"":"s")+" to list":"Add to parts list"; }); o.querySelector("#ppCount").textContent=n?n+" ticked":"Nothing ticked yet"; o.querySelector("#ppAll").checked=n===list.length; };
   o.addEventListener("change",e=>{ if(e.target.id==="ppAll") boxes().forEach(b=>b.checked=e.target.checked); upd(); });
+  o.addEventListener("input",upd); o.addEventListener("click",e=>{ if(e.target.closest(".pplist,.allrow")) setTimeout(upd,0); });
   o.addEventListener("click",e=>{
     if(e.target===o||e.target.closest("[data-sclose]")){ close(); return; }
     if(e.target.closest("#ppOther")){ close(); pendingPartPage=key; goGarage("parts"); setTimeout(()=>{ const n=$("#pName"); if(n) n.focus(); },60); return; }
-    if(e.target.closest("#ppAdd")){ const pick=boxes().filter(b=>b.checked).map(b=>list[+b.dataset.pp]); let n=0;
+    if(e.target.closest("#ppAdd,#ppAddTop")){ const pick=boxes().filter(b=>b.checked).map(b=>list[+b.dataset.pp]); let n=0;
       pick.forEach(p=>{ if(S.parts.some(x=>x.pn===p.pn&&x.k===key)) return; S.parts.push({id:uidMake(),name:p.name.slice(0,120),pn:p.pn,price:p.price!=null?p.price:"",src:p.src||"",url:p.offers.length?p.offers[0].url:"",qty:1,bought:false,k:key,at:Date.now()}); n++; });
       save("parts"); close(); const y=window.scrollY; render(); window.scrollTo(0,y); toast(n?n+" part"+(n===1?"":"s")+" added to your list":"Those are already on your list"); }
   });

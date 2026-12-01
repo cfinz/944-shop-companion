@@ -500,14 +500,23 @@ function stepBar(key,total){
   const n=(S.steps[key]||[]).length, bar=$("#stepbar"); if(!bar) return;
   const done=new Set(S.steps[key]||[]), lis=[...document.querySelectorAll("#doc ol > li")], cur=lis.findIndex((li,i)=>!done.has(i));
   lis.forEach((li,i)=>li.classList.toggle("current",i===cur&&n>0));
-  const nx=$("#nextStep"); if(nx){ nx.disabled=cur<0; nx.innerHTML=cur<0?'All steps done':'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>'+(n?'Done, next step':'Done with step 1'); }
+  const nx=$("#nextStep"); if(nx){ nx.disabled=cur<0; nx.innerHTML=cur<0?(S.tasks.some(x=>x.k===key&&x.done)?'Job done':'All steps done'):'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>'+(n?'Done, next step':'Done with step 1'); }
   bar.innerHTML='<span class="sprog"><i style="width:'+(total?Math.round(n/total*100):0)+'%"></i></span><span><b>'+n+'</b> of '+total+' steps ticked off</span>'+(n?'<button class="btn small" type="button" id="clearSteps">Start over</button>':'<span class="fine">Tap the box beside a step as you finish it.</span>');
 }
 function toggleStep(key,i,btn){
   const arr=new Set(S.steps[key]||[]); if(arr.has(i)) arr.delete(i); else arr.add(i);
   if(arr.size) S.steps[key]=[...arr].sort((a,b)=>a-b); else delete S.steps[key]; save("steps");
   btn.setAttribute("aria-checked",arr.has(i)); btn.parentNode.classList.toggle("done",arr.has(i));
-  stepBar(key,document.querySelectorAll("#doc ol > li").length);
+  stepBar(key,document.querySelectorAll("#doc ol > li").length); syncJobDone(key);
+}
+/* every step ticked = the matching Project job is done; unticking one reopens a job that was closed this way */
+function syncJobDone(key){
+  const total=document.querySelectorAll("#doc ol > li").length, all=total>0&&(S.steps[key]||[]).length>=total;
+  const t=S.tasks.find(x=>x.k===key&&(all?!x.done:x.done&&x.autoDone));
+  if(!t){ if(all&&!S.tasks.some(x=>x.k===key)) toast("All steps done. Add this job to your project to keep a record of it."); return; }
+  t.done=all; t.doneAt=all?Date.now():null; if(all) t.autoDone=true; else delete t.autoDone; save("tasks");
+  toast(all?"Job marked done in your project":"Job reopened in your project");
+  stepBar(key,total);
 }
 
 /* ---------- Parts and shopping list ---------- */
@@ -676,7 +685,7 @@ document.addEventListener("click",e=>{
     if(nxt){ const y=nxt.getBoundingClientRect().top+window.scrollY-window.innerHeight/3; window.scrollTo({top:Math.max(0,y),behavior:"smooth"}); } return; }
   if(t.id==="pUnlink"){ pendingPartPage=null; keep(); return; }
   if(t.id==="ivReset"){ S.maint={}; save("maint"); keep(); toast("Intervals reset to Clark's defaults"); return; }
-  if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
+  if(t.id==="clearSteps"){ if(current){ const k=current.key, old=S.steps[k]; delete S.steps[k]; save("steps"); syncJobDone(k); keep(); toast("Steps cleared",()=>{ S.steps[k]=old; save("steps"); keep(); }); } return; }
   if(t.id==="bkSave"){ saveBackup(); return; }
   if(t.id==="garageBtn"&&(lpFired||$("#sizePop"))){ lpFired=false; e.preventDefault(); if($("#sizePop")&&Date.now()-popAt>900) closeSizePop(true); return; }
   if(t.id==="garageBtn"){ S.ui.garage=!S.ui.garage; lsSet("ui",S.ui); applyGarage(); toast(S.ui.garage?"Garage mode on. Hold the button to change the text size.":"Garage mode off"); return; }
@@ -1700,7 +1709,7 @@ document.addEventListener("click",e=>{
   if(t.dataset.fav){ const k=t.dataset.fav; toggleFav(k); const y=window.scrollY; render(); window.scrollTo(0,y); toast(isFav(k)?"Saved":"Removed from saved"); return; }
   if(t.dataset.cat){ S.ui.cat=t.dataset.cat; lsSet("ui",S.ui); render(); window.scrollTo({top:0}); return; }
   if(t.dataset.tabGo){ current=null; backStack.length=0; $("#q").value=""; if(location.hash==="#"+t.dataset.tabGo) render(); else location.hash="#"+t.dataset.tabGo; window.scrollTo(0,0); return; }
-  if(t.dataset.toggle){ const tk=S.tasks.find(x=>x.id===t.dataset.toggle); if(tk){ tk.done=!tk.done; tk.doneAt=tk.done?Date.now():null; save("tasks"); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
+  if(t.dataset.toggle){ const tk=S.tasks.find(x=>x.id===t.dataset.toggle); if(tk){ tk.done=!tk.done; delete tk.autoDone; tk.doneAt=tk.done?Date.now():null; save("tasks"); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
   if(t.dataset.del){ const i=S.tasks.findIndex(x=>x.id===t.dataset.del); if(i>=0){ const [gone]=S.tasks.splice(i,1); save("tasks"); render(); toast("Deleted “"+gone.text.slice(0,40)+"”",()=>{ S.tasks.splice(i,0,gone); save("tasks"); render(); }); } return; }
   if(t.dataset.starter){ const s=STARTER.find(x=>x[0]===t.dataset.starter); if(s){ addTask(s[0],s[1]); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
   if(t.id==="addAllStarter"){ STARTER.filter(([txt])=>!S.tasks.some(x=>x.text===txt)).forEach(([txt,k])=>addTask(txt,k)); render(); toast("Added the common 944 jobs"); return; }

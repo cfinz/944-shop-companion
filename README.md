@@ -48,6 +48,12 @@ garage, even with no signal.
 - **Build report**: one page with the car, options, finished jobs with costs and photos, service log,
   parts and fuel. Print it, save it as a PDF, or save the file.
 - **More than one car**: each car keeps its own jobs, logs, options and photos (Settings › My cars).
+- **Labels and bags**: tap the tag beside any step to make a bag-and-tag label with a short code (WP-08) and a QR
+  code. Print on Avery sticker sheets, on a label printer set up as a printer, send images to a label maker's
+  phone app (Brother iPrint&Label and similar), or just write the code with a marker. Make your own labels for
+  harness plugs and parts on the shelf. Every label is a bag in Garage › Bags: what's in it, where it's stored,
+  photos, and the install step that puts it back, which marks it back on when you tick it. Search a code (or
+  scan its QR) to jump back to the step.
 - Tap any photo or diagram to open it full screen: pinch or double-tap to zoom, drag to move. On TV,
   the remote arrows move the photo, OK zooms in, and Back closes it.
 
@@ -97,9 +103,10 @@ Requires Python 3 with `beautifulsoup4` and `lxml`, and `wget`.
 | `data/pages.json` | Every page's cleaned HTML and plain text (generated) |
 | `content/` | Photos, diagrams and PDFs from the site (generated) |
 | `fonts/` | Barlow Condensed, Inter, JetBrains Mono (SIL Open Font License) |
+| `vendor/qrcode.js` | QR code generator by Kazuhiko Arase (MIT), loaded only when making labels |
 | `tools/` | Mirror and build scripts |
 
 ## License
 
 Code: [MIT](LICENSE). Content: © Clark Fletcher / Clark's Garage, used with permission
-([CONTENT-NOTICE.md](CONTENT-NOTICE.md)). Fonts: SIL Open Font License 1.1.
+([CONTENT-NOTICE.md](CONTENT-NOTICE.md)). Fonts: SIL Open Font License 1.1. `vendor/qrcode.js`: MIT, © Kazuhiko Arase.

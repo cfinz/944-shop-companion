@@ -99,6 +99,35 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        /** Label images for the label maker's own app: write them to the cache and open the share sheet. */
+        @JavascriptInterface
+        public void shareImages(final String json) {
+            runOnUiThread(() -> {
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(json);
+                    File dir = new File(getCacheDir(), "labels");
+                    if (dir.exists()) { File[] old = dir.listFiles(); if (old != null) for (File f : old) f.delete(); }
+                    dir.mkdirs();
+                    java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject o = arr.getJSONObject(i);
+                        String name = o.optString("name", "label-" + i + ".png").replaceAll("[^A-Za-z0-9._-]", "_");
+                        File f = new File(dir, name);
+                        try (OutputStream out = new java.io.FileOutputStream(f)) { out.write(android.util.Base64.decode(o.getString("data"), android.util.Base64.DEFAULT)); }
+                        uris.add(FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f));
+                    }
+                    if (uris.isEmpty()) return;
+                    Intent send = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+                    send.setType("image/png");
+                    if (uris.size() == 1) send.putExtra(Intent.EXTRA_STREAM, uris.get(0)); else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "Send labels to"));
+                } catch (Exception e) {
+                    web.evaluateJavascript("window.__shopSaved&&window.__shopSaved(false)", null);
+                }
+            });
+        }
+
         /** Print a page of HTML (the build report). The system dialog also offers "Save as PDF". */
         @JavascriptInterface
         public void printHtml(final String title, final String html) {

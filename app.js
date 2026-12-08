@@ -1531,10 +1531,13 @@ const RP_TAG={restore:"Restore",source:"Source",swap:"Swap",fab:"Fabricate",chec
 const RP_LV={ok:"Good match",warn:"Works, with caveats",expert:"Expert fabrication",no:"Not recommended"};
 const RP_SHORT={stock:"Stock 2.5",ls:"LS V8",k07:"VW 07K",t944:"944",t951:"951 Turbo",t01e:"Audi 01E",tc5:"C5 Vette"};
 let rpOpen=null;
-function rpState(){ const p=S.car.plan&&typeof S.car.plan==="object"?S.car.plan:{}; if(!RP_SHORT[p.e]) p.e="stock"; if(!RP_SHORT[p.tr]) p.tr="t944"; if(!p.done||typeof p.done!=="object") p.done={}; S.car.plan=p; return p; }
+/* Reading the plan never changes S.car (the account copy would then differ from what was saved); only taps save it. */
+function rpState(){ const o=S.car&&S.car.plan&&typeof S.car.plan==="object"&&!Array.isArray(S.car.plan)?S.car.plan:{};
+  return {e:RP_SHORT[o.e]&&RP.engines.some(x=>x.id===o.e)?o.e:"stock", tr:RP_SHORT[o.tr]&&RP.trans.some(x=>x.id===o.tr)?o.tr:"t944", done:o.done&&typeof o.done==="object"&&!Array.isArray(o.done)?o.done:{}}; }
+function rpSave(p){ S.car.plan={e:p.e,tr:p.tr,done:p.done}; save("car"); }
 function rpJobs(p){ return RP.tasks.filter(t=>(!t.e||t.e.includes(p.e))&&(!t.t||t.t.includes(p.tr))); }
 const rpIsSwap=t=>!!((t.e&&!t.e.includes("stock"))||(t.t&&!t.t.includes("t944")));
-const rpTask=id=>S.tasks.find(x=>x.rp===id);
+const rpTask=id=>(S.tasks||[]).find(x=>x&&x.rp===id);
 function rpDone(p,t){ const k=rpTask(t.id); return k?!!k.done:!!p.done[t.id]; }
 const rpUsd=n=>(n<0?"-$":"$")+Math.abs(Math.round(n)).toLocaleString("en-US");
 const rpMoney=(lo,hi)=>lo===hi?rpUsd(lo):rpUsd(lo)+"–"+rpUsd(hi);
@@ -1563,7 +1566,8 @@ function rpSummary(p,jobs){
   const d=jobs.filter(t=>rpDone(p,t)).length, pct=jobs.length?Math.round(d/jobs.length*100):0;
   return {hrs,lo,hi,d,pct,sw:jobs.filter(rpIsSwap).length,u:jobs.filter(t=>t.u).length};
 }
-function planCard(){
+function planCard(){ try{ return planCardInner(); }catch(e){ return '<div class="panel"><h3>Restoration plan</h3><p class="pad fine">The plan couldn\'t be shown here ('+esc(e&&e.message||e)+'). Your jobs are safe.</p></div>'; } }
+function planCardInner(){
   const p=rpState(), jobs=rpJobs(p), s=rpSummary(p,jobs);
   return '<div class="panel"><h3>Restoration plan<small>'+s.d+' / '+jobs.length+'</small></h3><div class="pad col">'+
     '<p style="margin:0">'+esc(RP_SHORT[p.e])+' + '+esc(RP_SHORT[p.tr])+' · '+jobs.length+' jobs in '+RP.phases.length+' phases, start to finish.</p>'+
@@ -1597,16 +1601,16 @@ function viewPlan(){
     creditLine()+
   '</section>';
 }
-function rpAdd(t){ addTask(t.title,t.k||null); const k=S.tasks[S.tasks.length-1]; k.rp=t.id; if(S.car.plan.done[t.id]){ k.done=true; k.doneAt=S.car.plan.done[t.id]; } save("tasks"); }
+function rpAdd(t){ const p=rpState(); addTask(t.title,t.k||null); const k=S.tasks[S.tasks.length-1]; k.rp=t.id; if(p.done[t.id]){ k.done=true; k.doneAt=p.done[t.id]; } save("tasks"); }
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-rpe],[data-rptr],[data-rptick],[data-rpadd],[data-rpph],[data-rpphadd]"); if(!t) return;
   const p=rpState(), y=window.scrollY, re=()=>{ render(); window.scrollTo(0,y); };
-  if(t.dataset.rpe||t.dataset.rptr){ if(t.dataset.rpe) p.e=t.dataset.rpe; else p.tr=t.dataset.rptr; rpOpen=null; save("car"); re(); return; }
+  if(t.dataset.rpe||t.dataset.rptr){ if(t.dataset.rpe) p.e=t.dataset.rpe; else p.tr=t.dataset.rptr; rpOpen=null; rpSave(p); re(); return; }
   if(t.dataset.rpph){ rpOpen=rpOpen===t.dataset.rpph?"":t.dataset.rpph; re(); return; }
   const job=id=>RP.tasks.find(x=>x.id===id);
   if(t.dataset.rptick){ const id=t.dataset.rptick, k=rpTask(id);
     if(k){ k.done=!k.done; delete k.autoDone; k.doneAt=k.done?Date.now():null; save("tasks"); }
-    else { if(p.done[id]) delete p.done[id]; else p.done[id]=Date.now(); save("car"); }
+    else { p.done=Object.assign({},p.done); if(p.done[id]) delete p.done[id]; else p.done[id]=Date.now(); rpSave(p); }
     re(); return; }
   if(t.dataset.rpadd){ const j=job(t.dataset.rpadd); if(j&&!rpTask(j.id)){ rpAdd(j); toast("Added to your project"); } re(); return; }
   if(t.dataset.rpphadd){ const xs=rpJobs(p).filter(x=>x.ph===t.dataset.rpphadd&&!rpTask(x.id)&&!rpDone(p,x)); xs.forEach(rpAdd); toast("Added "+xs.length+" jobs to your project"); re(); return; }
@@ -1622,7 +1626,8 @@ function render(){
   if(!loaded) html='<div class="loading">Loading the shop manual…</div>';
   else if(current) html=viewReader(current.key,current.anchor);
   else if(q) html=viewSearch(q);
-  else html=tab==="site"?viewSite():tab==="saved"?viewSaved():tab==="project"?viewProject():tab==="plan"?viewPlan():tab==="garage"?viewGarage():tab==="settings"?viewSettings():viewManual();
+  else { try{ html=tab==="site"?viewSite():tab==="saved"?viewSaved():tab==="project"?viewProject():tab==="plan"?viewPlan():tab==="garage"?viewGarage():tab==="settings"?viewSettings():viewManual(); }
+    catch(err){ console.error(err); html='<section class="view"><div class="empty"><strong>This page hit a problem</strong>Your data is safe. Please send this line to the developer: <code>'+esc(tab+": "+(err&&err.message||err))+'</code></div></section>'; } }
   if(loaded&&!S.car.setup&&!current&&!q) html=viewSetup();
   document.documentElement.classList.toggle("in-setup",loaded&&!S.car.setup&&!current&&!q);
   $("#main").innerHTML=html;

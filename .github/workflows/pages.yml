@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html app.js app.css sw.js manifest.webmanifest robots.txt .nojekyll _site/
-          cp -r data fonts icons content _site/
+          cp -r data fonts icons vendor content _site/
           du -sh _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

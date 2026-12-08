@@ -28,7 +28,7 @@ jobs:
           W=android/app/src/main/assets/www
           rm -rf "$W" && mkdir -p "$W"
           cp index.html app.js app.css manifest.webmanifest "$W"/
-          cp -r data fonts icons "$W"/
+          cp -r data fonts icons vendor "$W"/
           # photos and diagrams; parts catalog PDFs open from the live site instead
           rsync -a --exclude='*.pdf' --exclude='*.PDF' content "$W"/
           du -sh "$W"

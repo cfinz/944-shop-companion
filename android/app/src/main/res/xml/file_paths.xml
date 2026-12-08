@@ -2,4 +2,6 @@
 <paths>
     <!-- Photos taken with the camera for "Add photo" land here before the app copies them in -->
     <cache-path name="captures" path="captures/" />
+    <!-- Label images shared to a label maker's app -->
+    <cache-path name="labels" path="labels/" />
 </paths>

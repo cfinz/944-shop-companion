@@ -87,15 +87,15 @@ function itemFor(key){
 }
 
 /* ---------- State ---------- */
-const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach","fuel","fleet"];
-const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ach:{},fuel:[],fleet:{cars:{},order:[]},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
+const KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach","fuel","fleet","labels","bags"];
+const DEF={favs:[],recent:[],notes:{},tasks:[],car:{model:"8v",year:1988,fitOnly:false},parts:[],log:[],steps:{},maint:{},ach:{},fuel:[],fleet:{cars:{},order:[]},labels:{codes:{},pre:{},n:0},bags:{},ui:{tab:"manual",cat:"engine",gtab:"torque",garage:false}};
 const S=JSON.parse(JSON.stringify(DEF));
 function lsGet(k){try{const v=localStorage.getItem("cg944:"+k);return v?JSON.parse(v):null}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem("cg944:"+k,JSON.stringify(v))}catch(e){}}
 [...KEYS,"ui"].forEach(k=>{const v=lsGet(k); if(v!=null) S[k]=v;});
 function normalizeState(){
   if(!S.car||typeof S.car!=="object") S.car=JSON.parse(JSON.stringify(DEF.car));
-  ["tasks","parts","log","fuel"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint","ach"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
+  ["tasks","parts","log","fuel"].forEach(k=>{ if(!Array.isArray(S[k])) S[k]=[]; }); ["steps","maint","ach","labels","bags"].forEach(k=>{ if(!S[k]||typeof S[k]!=="object"||Array.isArray(S[k])) S[k]={}; });
   if(!S.fleet||typeof S.fleet!=="object"||Array.isArray(S.fleet)) S.fleet={cars:{},order:[]};
   if(!S.fleet.cars||typeof S.fleet.cars!=="object") S.fleet.cars={}; if(!Array.isArray(S.fleet.order)) S.fleet.order=[];
   if(!S.car.id) S.car.id="main";
@@ -332,7 +332,8 @@ function viewSearch(q){
   ITEMS.forEach(consider);
   Object.keys(PAGES).forEach(k=>consider(itemFor(k)));
   res.sort((a,b)=>b.score-a.score);
-  return '<section class="view"><div><p class="eyebrow">Search</p><h2 class="sec">'+res.length+' result'+(res.length===1?'':'s')+'</h2></div>'+
+  const lbHit=lbSearchHit(q); if(lbHit&&!res.length) return '<section class="view">'+lbHit+'</section>';
+  return '<section class="view">'+lbHit+'<div><p class="eyebrow">Search</p><h2 class="sec">'+res.length+' result'+(res.length===1?'':'s')+'</h2></div>'+
     (res.length?'<div class="panel"><ul class="rows">'+res.slice(0,80).map(r=>rowHTML(r.it,{crumb:true,hl:terms,snip:r.snip})).join("")+'</ul></div>'
       :'<div class="empty"><strong>Nothing matches “'+esc(q)+'”</strong>Try a part name like “water pump”, a section code like “eng-05”, or a word from one of your notes.</div>')+
   '</section>';
@@ -351,6 +352,7 @@ function viewReader(key,anchor){
       '<button class="btn small" type="button" id="toProject"'+(inTasks?' disabled':'')+'>'+ICON.plus+(inTasks?'In project':'Add to project')+'</button>'+
       '<button class="btn small" type="button" id="toNotes">'+ICON.note+'My notes'+((S.notes[key]||"").trim()?' •':'')+'</button>'+
       '<button class="btn small" type="button" id="toWork">'+ICON.cam+'Work progress'+(wpCount(key)?' ('+wpCount(key)+')':'')+'</button>'+
+      '<button class="btn small" type="button" data-lbjob="'+esc(key)+'" title="Label for the whole job">'+ICON_TAG+'Label</button>'+
       '<button class="btn small" type="button" id="toParts">'+ICON.cart+'Add part'+(S.parts.some(p=>p.k===key)?' ('+S.parts.filter(p=>p.k===key).length+')':'')+'</button>'+
     '</div>'+
     toolsBox(key)+'<article class="doc" id="doc">'+pg.html+'</article>'+
@@ -495,6 +497,7 @@ function wireSteps(key){
   const bar=document.createElement("div"); bar.className="stepbar"; bar.id="stepbar"; $("#doc").before(bar);
   const nb=document.createElement("div"); nb.className="nextbar"; nb.innerHTML='<button class="btn primary" type="button" id="nextStep"></button>'; $("#doc").after(nb);
   stepBar(key,lis.length);
+  lbWireSteps(key);
 }
 function stepBar(key,total){
   const n=(S.steps[key]||[]).length, bar=$("#stepbar"); if(!bar) return;
@@ -507,7 +510,7 @@ function toggleStep(key,i,btn){
   const arr=new Set(S.steps[key]||[]); if(arr.has(i)) arr.delete(i); else arr.add(i);
   if(arr.size) S.steps[key]=[...arr].sort((a,b)=>a-b); else delete S.steps[key]; save("steps");
   btn.setAttribute("aria-checked",arr.has(i)); btn.parentNode.classList.toggle("done",arr.has(i));
-  stepBar(key,document.querySelectorAll("#doc ol > li").length); syncJobDone(key);
+  stepBar(key,document.querySelectorAll("#doc ol > li").length); syncJobDone(key); bagStep(key,i,arr.has(i));
 }
 /* every step ticked = the matching Project job is done; unticking one reopens a job that was closed this way */
 function syncJobDone(key){
@@ -600,7 +603,7 @@ function viewLog(){
 }
 
 /* ---------- Export and backup ---------- */
-const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach","fuel","fleet"];
+const DATA_KEYS=["favs","recent","notes","tasks","car","parts","log","steps","maint","ach","fuel","fleet","labels","bags"];
 let bkPhotos=true;
 function viewBackup(){
   let n=0; phCounts.forEach(v=>n+=v);
@@ -638,6 +641,8 @@ async function restoreBackup(file){
   if(d.steps&&typeof d.steps==="object") Object.keys(d.steps).forEach(k=>{ S.steps[k]=[...new Set((S.steps[k]||[]).concat(d.steps[k]||[]))].sort((a,b2)=>a-b2); });
   if(d.maint&&typeof d.maint==="object") S.maint=Object.assign({},d.maint,S.maint);
   if(d.ach&&typeof d.ach==="object") S.ach=Object.assign({},d.ach,S.ach);
+  if(d.bags&&typeof d.bags==="object") S.bags=Object.assign({},d.bags,S.bags);
+  if(d.labels&&typeof d.labels==="object"){ const L=S.labels, B=d.labels; L.codes=Object.assign({},B.codes||{},L.codes||{}); L.pre=Object.assign({},B.pre||{},L.pre||{}); L.n=Math.max(+L.n||0,+B.n||0); }
   if(d.car&&typeof d.car==="object"){ const c=S.car; if(!c.name&&d.car.name) c.name=d.car.name; if((+d.car.miles||0)>(+c.miles||0)) c.miles=+d.car.miles; if(d.car.model) c.model=d.car.model; if(d.car.year) c.year=d.car.year; ["vin","paint","interior"].forEach(f=>{ if(!c[f]&&d.car[f]) c[f]=d.car[f]; }); ["opts","specs"].forEach(f=>{ if(Array.isArray(d.car[f])&&!(c[f]||[]).length) c[f]=d.car[f]; }); }
   DATA_KEYS.forEach(k=>save(k));
   let n=0; for(const p of (b.photos||[])){ try{ const bin=atob(p.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
@@ -656,13 +661,13 @@ function applyGarage(){ document.documentElement.classList.toggle("garage-mode",
 document.addEventListener("visibilitychange",()=>{ if(S.ui.garage&&document.visibilityState==="visible") keepAwake(true); });
 
 /* ---------- Garage tab ---------- */
-const GTABS=[["car","My car"],["torque","Torque specs"],["specs","Specs"],["fix","Troubleshoot"],["parts","Parts list"],["log","Service log"],["fuel","Fuel log"],["backup","Backup"]];
+const GTABS=[["car","My car"],["torque","Torque specs"],["specs","Specs"],["fix","Troubleshoot"],["parts","Parts list"],["log","Service log"],["fuel","Fuel log"],["bags","Bags"],["backup","Backup"]];
 function viewGarage(){
   const g=GTABS.some(x=>x[0]===S.ui.gtab)?S.ui.gtab:"torque", due=dueCount();
   return '<section class="view">'+
-    '<div class="vhead"><div><p class="eyebrow'+(S.car.name?' carname':'')+'">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"||g==="fix"?'':arrangeBtn())+'</div>'+
-    '<div class="chips" role="toolbar" aria-label="Garage tools">'+GTABS.map(([id,n])=>'<button class="chip" type="button" data-gtab="'+id+'" aria-pressed="'+(id===g)+'">'+n+(id==="log"&&due?'<span class="n dot">'+due+'</span>':id==="parts"&&S.parts.length?'<span class="n">'+S.parts.filter(p=>!p.bought).length+'</span>':'')+'</button>').join("")+'</div>'+
-    (g==="torque"?viewTorque():g==="car"?viewMyCar():g==="specs"?viewSpecs():g==="fix"?viewFix():g==="fuel"?viewFuel():g==="parts"?viewParts():g==="log"?viewLog():viewBackup())+
+    '<div class="vhead"><div><p class="eyebrow'+(S.car.name?' carname':'')+'">'+esc(S.car.name||"Your car")+'</p><h2 class="sec">Garage</h2></div>'+(g==="torque"||g==="fix"||g==="bags"?'':arrangeBtn())+'</div>'+
+    '<div class="chips" role="toolbar" aria-label="Garage tools">'+GTABS.map(([id,n])=>'<button class="chip" type="button" data-gtab="'+id+'" aria-pressed="'+(id===g)+'">'+n+(id==="log"&&due?'<span class="n dot">'+due+'</span>':id==="parts"&&S.parts.length?'<span class="n">'+S.parts.filter(p=>!p.bought).length+'</span>':id==="bags"&&Object.values(S.bags).some(b=>b.state==="off")?'<span class="n">'+Object.values(S.bags).filter(b=>b.state==="off").length+'</span>':'')+'</button>').join("")+'</div>'+
+    (g==="torque"?viewTorque():g==="car"?viewMyCar():g==="specs"?viewSpecs():g==="fix"?viewFix():g==="fuel"?viewFuel():g==="parts"?viewParts():g==="log"?viewLog():g==="bags"?viewBags():viewBackup())+
     (g==="torque"||g==="fix"||g==="specs"?creditLine():'')+
   '</section>';
 }
@@ -1118,7 +1123,7 @@ window.addEventListener("hashchange",()=>{ arranging=false; });
 
 /* ---------- More than one car ---------- */
 // The active car's data lives in the usual keys. Every other car is parked in S.fleet.cars[id].
-const PER_CAR=["car","tasks","parts","log","steps","maint","ach","fuel"];
+const PER_CAR=["car","tasks","parts","log","steps","maint","ach","fuel","labels","bags"];
 const own=base=>(!S.car.id||S.car.id==="main")?base:base+"@"+S.car.id; // photo owner for this car
 function carLabelOf(c){ return (c.year?"'"+String(c.year).slice(2)+" ":"")+(MODEL_SHORT[c.model]||"944"); }
 function fleetList(){
@@ -1522,6 +1527,422 @@ function reportPanel(){
 document.addEventListener("click",e=>{ if(e.target.closest("#rptOpen")) openReport(); },true);
 
 /* ---------- Navigation ---------- */
+/* ---------- Labels and bags (brought over from Wrench, Corey 2026-12-08) ----------
+   Bag-and-tag labels for procedure steps and whole jobs, plus your own labels (harness plugs, parts on the shelf).
+   Every label has a short code (WP-04). Typing the code in search, or scanning its QR, jumps back to that step.
+   Outputs: sticker sheet (normal printer), label printer as a printer, images for the label maker's phone app, or just the code for a marker.
+   Every step label is also a bag: what's in it, where it's stored, photos, off the car / back on. Ticking the install step
+   that puts it back (matched by the part words in the steps) marks it back on. Labels and bags are kept per car. */
+const LB_SHEETS={
+  "5160":{name:"Avery 5160 / 8160 · 30 per sheet",w:2.625,h:1,cols:3,rows:10,top:0.5,left:0.1875,gx:0.125,gy:0},
+  "5163":{name:"Avery 5163 / 8163 · 10 per sheet",w:4,h:2,cols:2,rows:5,top:0.5,left:0.15625,gx:0.1875,gy:0},
+  "plain":{name:"Plain paper · cut out and tape on",w:3.5,h:1.25,cols:2,rows:7,top:0.6,left:0.6,gx:0.3,gy:0.15,cut:true}
+};
+const LB_TAPES={
+  "tze6":{name:"6 mm tape",mm:6},"tze9":{name:"9 mm tape",mm:9},"tze12":{name:"12 mm tape",mm:12},"tze18":{name:"18 mm tape",mm:18},
+  "hse58":{name:"5.8 mm heat shrink tube",mm:5.8,tube:true},"hse88":{name:"8.8 mm heat shrink tube",mm:8.8,tube:true},
+  "hse117":{name:"11.7 mm heat shrink tube",mm:11.7,tube:true},"hse177":{name:"17.7 mm heat shrink tube",mm:17.7,tube:true}
+};
+const LB_STOP=new Set("a an and the of to for with on in replace replacing replacement remove removing removal install installing installation inspect inspection check checking adjust adjusting adjustment overhaul test testing disassembly assembly reassembly procedure procedures repair information general 944 porsche".split(" "));
+const LB_HOME="https://cfinz.github.io/944-shop-companion/";   // a scanned QR opens the web app at #l=CODE
+const ICON_TAG='<svg viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>';
+const lbStore=()=>{ const L=S.labels; L.codes=L.codes||{}; L.pre=L.pre||{}; L.n=L.n||0; return L; };
+const lbQ=()=>(S.ui.lq=Array.isArray(S.ui.lq)?S.ui.lq:[]);
+const lbSaveQ=()=>lsSet("ui",S.ui);
+let LB=null, qrLib=null;
+
+/* a procedure page as a job: its title and the text of each numbered step (same order as the ticks) */
+const stepCache=new Map();
+function stepTextOf(li){ const c=li.cloneNode(true); c.querySelectorAll("ol,ul,table,button,.lbx").forEach(n=>n.remove()); return c.textContent.replace(/\s+/g," ").trim(); }
+function pageTitle(key){ const pg=PAGES[key]; return pg?cleanTitle(pg.h1||pg.t).replace(/^[A-Z]+-\d+,\s*/,""):itemFor(key).title; }
+function jobOf(key){
+  if(!key||!PAGES[key]) return null;
+  if(!stepCache.has(key)){ const d=new DOMParser().parseFromString('<article id="doc">'+PAGES[key].html+'</article>',"text/html"); stepCache.set(key,[...d.querySelectorAll("#doc ol > li")].map(stepTextOf)); }
+  return {key,title:pageTitle(key),code:itemFor(key).code,steps:stepCache.get(key)};
+}
+
+/* job prefix: initials of the words that matter, "Water Pump Replacement" -> WP; kept unique per car */
+function lbPrefix(p){
+  const L=lbStore(); if(L.pre[p.key]) return L.pre[p.key];
+  const words=p.title.replace(/[^A-Za-z0-9 ]/g," ").split(/\s+/).filter(w=>w&&!LB_STOP.has(w.toLowerCase()));
+  const base=(words.length>=2?words.slice(0,3).map(w=>w[0]).join(""):(words[0]||p.title||"JOB").slice(0,3)).toUpperCase().replace(/[^A-Z0-9]/g,"")||"J";
+  const taken=new Set(Object.values(L.pre)); let pre=base, n=2;
+  while(taken.has(pre)||/^T\d+$/.test(pre)) pre=base+(n++);
+  L.pre[p.key]=pre; return pre;
+}
+function lbForStep(p,i){
+  const code=lbPrefix(p)+"-"+String(i+1).padStart(2,"0"), L=lbStore();
+  L.codes[code]={k:"step",ref:p.key,step:i,at:Date.now()};
+  bagEnsure(code,p.key,i,p.steps[i]||""); save("labels");
+  return {code,t:p.title,s:"Step "+(i+1)+": "+(p.steps[i]||""),kind:"bag"};
+}
+function lbForJob(p){
+  const code=lbPrefix(p), L=lbStore();
+  L.codes[code]={k:"job",ref:p.key,at:Date.now()};
+  bagEnsure(code,p.key,null,p.title); save("labels");
+  return {code,t:p.title,s:[p.code,S.car.name||carLabel()].filter(Boolean).join(" · "),kind:"bag"};
+}
+/* your own label: T1, T2… for anything that isn't a step (harness plugs, vacuum lines, parts on the shelf) */
+function lbForOwn(t,s,bag){
+  const L=lbStore(); L.n++; const code="T"+L.n;
+  L.codes[code]={k:"own",t,s,at:Date.now()}; if(bag) bagEnsure(code,null,null,t); save("labels");
+  return {code,t,s,kind:bag?"bag":"own"};
+}
+function lbAdd(list){
+  const q=lbQ(); for(const L of list) if(!q.some(x=>x.code===L.code&&x.s===L.s)) q.push(L);
+  lbSaveQ(); lbOpen();
+}
+function lbOpen(){
+  LB={out:S.ui.lbOut||"sheet",tape:LB_TAPES[S.ui.lbTape]?S.ui.lbTape:"tze12",sheet:LB_SHEETS[S.ui.lbSheet]?S.ui.lbSheet:"5160",qr:S.ui.lbQr!==false};
+  lbRender(); lbLoadQR().then(()=>LB&&lbRender());
+  if(document.fonts&&document.fonts.load) Promise.all(["800 20px Archivo","700 20px Archivo","500 20px Archivo"].map(f=>document.fonts.load(f))).then(()=>{ if(LB&&LB.out==="share") lbPreview(); }).catch(()=>{});
+}
+function lbClose(){ LB=null; const el=$("#lbm"); if(el) el.remove(); if(!$("#bagm")) document.body.style.overflow=""; const y=window.scrollY; render(); window.scrollTo(0,y); }
+
+/* ---------- QR (qrcode-generator, MIT, bundled in vendor/ and loaded only when needed) ---------- */
+async function lbLoadQR(){
+  if(qrLib||typeof qrcode==="function"){ qrLib=qrLib||qrcode; return qrLib; }
+  if(qrLib===false) return null;
+  try{
+    await new Promise((ok,no)=>{ const s=document.createElement("script"); s.src="vendor/qrcode.js"; s.onload=ok; s.onerror=no; document.head.appendChild(s); setTimeout(no,6000); });
+    qrLib=typeof qrcode==="function"?qrcode:false;
+  }catch(e){ qrLib=typeof qrcode==="function"?qrcode:false; }
+  return qrLib||null;
+}
+function lbQRDraw(ctx,text,x,y,size){
+  if(!qrLib) return false;
+  try{ const q=qrLib(0,"M"); q.addData(text); q.make(); const n=q.getModuleCount(), cell=size/(n+2);
+    ctx.fillStyle="#000"; for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(q.isDark(r,c)) ctx.fillRect(Math.floor(x+(c+1)*cell),Math.floor(y+(r+1)*cell),Math.ceil(cell),Math.ceil(cell));
+    return true; }catch(e){ return false; }
+}
+
+/* ---------- drawing ---------- */
+function lbFit(ctx,txt,maxW,px,weight){
+  let s=px; ctx.font=(weight||600)+" "+s+"px Archivo, Arial, sans-serif";
+  while(s>8&&ctx.measureText(txt).width>maxW){ s-=1; ctx.font=(weight||600)+" "+s+"px Archivo, Arial, sans-serif"; }
+  if(ctx.measureText(txt).width>maxW){ let t=txt; while(t.length>3&&ctx.measureText(t+"…").width>maxW) t=t.slice(0,-1); return t+"…"; }
+  return txt;
+}
+function lbWrap(ctx,txt,maxW,lines){
+  const words=String(txt).split(/\s+/), out=[]; let cur="";
+  for(const w of words){ const t=cur?cur+" "+w:w; if(ctx.measureText(t).width<=maxW||!cur) cur=t; else { out.push(cur); cur=w; } }
+  if(cur) out.push(cur);
+  if(out.length>lines){ const keep=out.slice(0,lines); let last=keep[lines-1]; while(last.length>3&&ctx.measureText(last+"…").width>maxW) last=last.slice(0,-1); keep[lines-1]=last+"…"; return keep; }
+  return out;
+}
+/* a card label (sheet cell or wide tape): QR on the left, code big, title, one line of detail */
+function lbCard(L,W,H,qr){
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const ctx=cv.getContext("2d");
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H); ctx.fillStyle="#000"; ctx.textBaseline="alphabetic";
+  const pad=Math.round(H*0.08); let x=pad;
+  if(qr&&H>=70&&lbQRDraw(ctx,LB_HOME+"#l="+encodeURIComponent(L.code),pad*0.5,pad*0.5,H-pad)) x=H;
+  const tw=W-x-pad;
+  const code=lbFit(ctx,L.code,tw,Math.round(H*0.34),800); ctx.fillText(code,x,pad+H*0.29);
+  ctx.fillText(lbFit(ctx,L.t,tw,Math.round(H*0.17),700),x,pad+H*0.52);
+  ctx.font="500 "+Math.round(H*0.13)+"px Archivo, Arial, sans-serif";
+  lbWrap(ctx,L.s||"",tw,2).forEach((ln,i)=>ctx.fillText(ln,x,pad+H*0.70+i*H*0.15));
+  return cv;
+}
+/* a strip label (narrow tape or heat shrink): one line, printed twice on a tube so it reads from either side */
+function lbStrip(L,H,tube){
+  const cv=document.createElement("canvas"), ctx=cv.getContext("2d"), fs=Math.round(H*0.62);
+  const txt=L.code+"  "+(L.kind==="own"&&L.s?L.t+" "+L.s:L.t);
+  ctx.font="700 "+fs+"px Archivo, Arial, sans-serif"; const tw=Math.min(ctx.measureText(txt).width,H*24), gap=H*1.2, pad=H*0.5;
+  const W=Math.ceil(pad*2+(tube?tw*2+gap:tw)); cv.width=W; cv.height=H;
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H); ctx.fillStyle="#000"; ctx.textBaseline="middle";
+  const t=lbFit(ctx,txt,tw,fs,700); ctx.fillText(t,pad,H/2+1); if(tube) ctx.fillText(t,pad+tw+gap,H/2+1);
+  return cv;
+}
+const LB_DPI=180;  // Brother P-touch heads, and fine for most label printers
+function lbTapeImg(L,key){
+  const T=LB_TAPES[key], H=Math.round(T.mm*0.78/25.4*LB_DPI)*2;  // ~78% of the tape is printable; 2x for a crisp image
+  if(!T.tube&&T.mm>=12) return lbCard(L,Math.round(H*3.2),H,LB.qr);
+  return lbStrip(L,H,!!T.tube);
+}
+const lbName=L=>"944-label-"+L.code+".png";
+
+/* ---------- the Labels sheet ---------- */
+function lbRender(){
+  if(!LB) return; let el=$("#lbm");
+  if(!el){ el=document.createElement("div"); el.id="lbm"; el.className="sheet lbm"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label","Labels"); document.body.appendChild(el); document.body.style.overflow="hidden"; }
+  const q=lbQ(), O=[["sheet","Sheet"],["tape","Label printer"],["share","Phone app"],["code","Marker"]], oi=Math.max(0,O.findIndex(x=>x[0]===LB.out)), n=q.length, dis=n?"":" disabled";
+  const list=n?'<ul class="rows lbq">'+q.map((L,i)=>'<li class="row"><span class="lbcode">'+esc(L.code)+'</span><span class="main lbt"><b>'+esc(L.t)+'</b><span class="fine">'+esc(L.s||"")+'</span></span><button class="iconbtn" type="button" data-lbdel="'+i+'" aria-label="Remove '+esc(L.code)+'">'+ICON.x+'</button></li>').join("")+'</ul>'
+    :'<div class="pad"><p class="fine">No labels yet. Tap the tag beside a step in any procedure, or make your own below.</p></div>';
+  const printBtn=IN_ARTIFACT&&!(IN_APP&&window.ShopApp&&window.ShopApp.printHtml)
+    ?'<button class="btn primary" type="button" data-lb="print"'+dis+'>Save '+n+' label'+(n===1?"":"s")+' to print</button>'
+    :'<button class="btn primary" type="button" data-lb="print"'+dis+'>Print '+n+' label'+(n===1?"":"s")+'</button>';
+  const artNote=IN_ARTIFACT?' Here in Claude the labels are saved as a file: open it in a browser and print from there.':'';
+  let body="";
+  if(LB.out==="sheet") body='<div class="pad col">'+
+      '<label class="fld"><span>Sticker sheet</span><select id="lbSheet">'+Object.entries(LB_SHEETS).map(([k,s])=>'<option value="'+k+'"'+(k===LB.sheet?" selected":"")+'>'+esc(s.name)+'</option>').join("")+'</select></label>'+
+      lbQrToggle()+printBtn+
+      '<p class="fine">In the print window, set the scale to 100% (not "fit to page"). Choose Save as PDF there to keep a copy.'+artNote+'</p></div>';
+  else if(LB.out==="tape") body='<div class="pad col">'+lbTapeSel()+(!LB_TAPES[LB.tape].tube&&LB_TAPES[LB.tape].mm>=12?lbQrToggle():"")+printBtn+
+      '<p class="fine">Works when your label maker is installed as a printer on this computer, like a Brother P-touch over USB with its driver. Pick it in the print window and set the paper to the same tape.'+artNote+'</p></div>';
+  else if(LB.out==="share") body='<div class="pad col">'+lbTapeSel()+(!LB_TAPES[LB.tape].tube&&LB_TAPES[LB.tape].mm>=12?lbQrToggle():"")+
+      '<div class="row-actions">'+(lbCanShare()?'<button class="btn primary" type="button" data-lb="share"'+dis+'>Share to label app</button>':'')+(IN_APP?'':'<button class="btn'+(lbCanShare()?'':' primary')+'" type="button" data-lb="dl"'+dis+'>'+ICON.down+'Download image'+(n===1?"":"s")+'</button>')+'</div>'+
+      '<p class="fine">Send the images to your label maker\'s own app, like Brother iPrint&amp;Label or P-touch Design&amp;Print, and print from there over Bluetooth.</p>'+
+      '<div class="lbprev" id="lbPrev"></div></div>';
+  else body='<div class="pad col"><p>Write the code on the bag, tag or tape with a marker. Type it in the search box later and the app opens that step.</p>'+
+      '<div class="lbcodes">'+q.map(L=>'<span>'+esc(L.code)+'</span>').join("")+'</div></div>';
+  el.innerHTML='<div class="card">'+
+    '<div class="lbtop"><button class="btn small" type="button" data-lb="close">✕ Close</button><span class="lbtitle">Labels</span>'+(n?'<button class="btn small" type="button" data-lb="clear">Clear all</button>':'<span></span>')+'</div>'+
+    '<div class="panel"><h3>To print<small>'+n+'</small></h3>'+list+'</div>'+
+    '<div class="seg slider" role="tablist" style="--n:'+O.length+';--i:'+oi+'">'+O.map(([k,nm])=>'<button type="button" role="tab" data-lbout="'+k+'" aria-selected="'+(k===LB.out)+'">'+nm+'</button>').join("")+'</div>'+
+    '<div class="panel">'+body+'</div>'+
+    '<details class="panel tqp lbown"><summary><span>Make your own label</span></summary><div class="pad col">'+
+      '<label class="fld"><span>What it is</span><input id="lbOwnT" maxlength="60" placeholder="e.g. DME harness plug"></label>'+
+      '<label class="fld"><span>Detail (optional)</span><input id="lbOwnS" maxlength="90" placeholder="e.g. Goes to the plug behind the passenger kick panel"></label>'+
+      '<label class="tick"><input type="checkbox" id="lbOwnBag" checked> Track it as a bag (where it\'s stored, photos, back on)</label>'+
+      '<div><button class="btn" type="button" data-lb="own">'+ICON_TAG+'Add label</button></div></div></details>'+
+  '</div>';
+  if(LB.out==="share") lbPreview();
+}
+const lbCanShare=()=>!!((IN_APP&&window.ShopApp&&window.ShopApp.shareImages)||(!IN_APP&&!IN_ARTIFACT&&navigator.canShare));
+const lbQrToggle=()=>'<label class="tick"><input type="checkbox" id="lbQr"'+(LB.qr?" checked":"")+(qrLib?"":" disabled")+'> QR code that opens this step'+(qrLib?"":qrLib===false?" (couldn't load)":" (loading…)")+'</label>';
+const lbTapeSel=()=>'<label class="fld"><span>Tape or tube</span><select id="lbTape">'+Object.entries(LB_TAPES).map(([k,t])=>'<option value="'+k+'"'+(k===LB.tape?" selected":"")+'>'+esc(t.name)+'</option>').join("")+'</select></label>';
+function lbPreview(){ const box=$("#lbPrev"); if(!box) return; box.innerHTML=""; lbQ().slice(0,12).forEach(L=>{ const c=lbTapeImg(L,LB.tape); c.className="lbimg"; c.style.height=c.width/c.height>4.5?"30px":"84px"; box.appendChild(c); }); }
+
+/* print: one sheet of cells, or one page per label sized to the tape */
+function lbPages(){
+  const q=lbQ(); let css="", html="";
+  if(LB.out==="sheet"){
+    const s=LB_SHEETS[LB.sheet], per=s.cols*s.rows, px=300;
+    css="@page{size:8.5in 11in;margin:0}";
+    for(let p=0;p<q.length;p+=per){
+      html+='<div class="lbpage" style="position:relative;width:8.5in;height:11in;page-break-after:always;overflow:hidden">'+
+        q.slice(p,p+per).map((L,i)=>{ const c=i%s.cols, r=Math.floor(i/s.cols);
+          return '<img alt="" src="'+lbCard(L,Math.round(s.w*px),Math.round(s.h*px),LB.qr).toDataURL("image/png")+'" style="position:absolute;left:'+(s.left+c*(s.w+s.gx))+'in;top:'+(s.top+r*(s.h+s.gy))+'in;width:'+s.w+'in;height:'+s.h+'in;'+(s.cut?"outline:1px dashed #999;":"")+'">'; }).join("")+'</div>';
+    }
+  } else {
+    const T=LB_TAPES[LB.tape], imgs=q.map(L=>lbTapeImg(L,LB.tape)), maxW=Math.max(...imgs.map(c=>c.width/c.height));
+    const lenMm=Math.max(25,Math.ceil(T.mm*maxW));
+    css="@page{size:"+lenMm+"mm "+T.mm+"mm;margin:0}";
+    html=imgs.map(c=>'<div style="width:'+lenMm+'mm;height:'+T.mm+'mm;display:flex;align-items:center;page-break-after:always;overflow:hidden"><img alt="" src="'+c.toDataURL("image/png")+'" style="height:'+(T.mm*0.78).toFixed(2)+'mm;width:auto"></div>').join("");
+  }
+  return {css,html};
+}
+async function lbPrint(){
+  if(!lbQ().length) return;
+  const {css,html}=lbPages();
+  const doc='<!doctype html><html><head><meta charset="utf-8"><title>944 labels</title><style>'+css+'html,body{margin:0;background:#fff}</style></head><body>'+html+'</body></html>';
+  if(IN_APP&&window.ShopApp&&window.ShopApp.printHtml){ window.ShopApp.printHtml("944 labels",doc); return; }
+  if(IN_ARTIFACT){ try{ const dl=await window.claude.use("downloads"); if(dl){ await dl.save({filename:"944-labels-"+today()+".html",data:doc}); toast("Labels saved. Open the file in a browser and print it."); return; } }catch(e){ if(e&&e.code==="declined") return; } toast("Couldn't save the file here"); return; }
+  let host=$("#lbprint"); if(host) host.remove(); host=document.createElement("div"); host.id="lbprint"; host.innerHTML=html;
+  const st=document.createElement("style"); st.id="lbprintcss"; st.textContent=css+"@media print{html,body.lbp{background:#fff!important}body.lbp>*:not(#lbprint){display:none!important}#lbprint{display:block!important}}";
+  const old=$("#lbprintcss"); if(old) old.remove();
+  document.head.appendChild(st); document.body.appendChild(host); document.body.classList.add("lbp");
+  const done=()=>{ document.body.classList.remove("lbp"); host.remove(); st.remove(); removeEventListener("afterprint",done); };
+  addEventListener("afterprint",done);
+  setTimeout(()=>{ try{ window.print(); }catch(e){ toast("This view can't open the print window. Use Download instead."); done(); } },120);
+}
+async function lbFiles(){ return Promise.all(lbQ().map(L=>new Promise(r=>lbTapeImg(L,LB.tape).toBlob(b=>r(new File([b],lbName(L),{type:"image/png"})),"image/png")))); }
+async function lbShare(){
+  if(IN_APP&&window.ShopApp&&window.ShopApp.shareImages){
+    window.ShopApp.shareImages(JSON.stringify(lbQ().map(L=>({name:lbName(L),data:lbTapeImg(L,LB.tape).toDataURL("image/png").split(",")[1]})))); return; }
+  const files=await lbFiles();
+  try{ if(navigator.canShare&&navigator.canShare({files})){ await navigator.share({files,title:"944 labels"}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
+  lbDownload(files);
+}
+async function lbDownload(files){
+  files=files||await lbFiles();
+  if(IN_ARTIFACT){ try{ const dl=await window.claude.use("downloads"); if(!dl) throw 0; for(const f of files) await dl.save({filename:f.name,data:f}); toast(files.length===1?"Image saved":files.length+" images saved"); }catch(e){ if(!(e&&e.code==="declined")) toast("Couldn't save the images here"); } return; }
+  files.forEach((f,i)=>setTimeout(()=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(f); a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); },i*250));
+}
+
+/* ---------- jump back from a code ---------- */
+function lbLookup(code){
+  const c=String(code||"").trim().toUpperCase(); if(!/^[A-Z0-9]{1,6}(-\d{1,3})?$/.test(c)) return null;
+  const e=((S.labels||{}).codes||{})[c]; if(e) return {car:null,e,code:c};
+  for(const id of Object.keys(S.fleet.cars||{})){ const d=S.fleet.cars[id], x=d&&d.labels&&d.labels.codes&&d.labels.codes[c]; if(x) return {car:id,e:x,code:c}; }
+  return null;
+}
+function lbGo(code){
+  const hit=lbLookup(code); if(!hit) return false; const {e}=hit;
+  if(hit.car) switchCar(hit.car);
+  if(e.k==="own"){ if(S.bags[hit.code]) bagOpen(hit.code); else toast(hit.code+": "+e.t); return true; }
+  if(!PAGES[e.ref]){ toast("That page isn't in the offline copy"); return true; }
+  openPage(e.ref);
+  if(e.k==="step") setTimeout(()=>{ const li=document.querySelectorAll("#doc ol > li")[e.step]; if(li){ const y=li.getBoundingClientRect().top+window.scrollY-window.innerHeight/3; window.scrollTo({top:Math.max(0,y)}); li.classList.add("lbhit"); setTimeout(()=>li.classList.remove("lbhit"),2400); } },80);
+  return true;
+}
+function lbSearchHit(q){
+  const h=lbLookup(q); if(!h) return "";
+  const {e,code}=h, what=e.k==="own"?"Your label":e.k==="step"?"Label for step "+(e.step+1):"Job label";
+  const name=e.k==="own"?e.t:(PAGES[e.ref]?pageTitle(e.ref):"");
+  const bag=h.car?null:S.bags[code];
+  return '<div class="panel lbhitp"><button class="lbgo" type="button" data-lbgo="'+esc(code)+'"><span class="lbcode">'+esc(code)+'</span><span><b>'+what+'</b>'+(name?'<span class="fine">'+esc(name)+'</span>':'')+(bag?'<span class="fine">'+(bag.state==="on"?"Back on the car":"Off the car")+(bag.where?" · "+esc(bag.where):"")+'</span>':'')+'</span><span class="go">Open ›</span></button>'+(bag?'<div class="pad"><button class="btn small" type="button" data-bag="'+esc(code)+'">Bag details</button></div>':'')+'</div>';
+}
+
+/* ---------- Bags ---------- */
+const BAG_OFF=/\b(remove|removing|disconnect|detach|take off|unbolt|unscrew|pull|drain|disassemble|separate|withdraw|extract|loosen)\b/i;
+const BAG_ON=/\b(install|installing|reinstall|refit|fit|attach|reattach|connect|reconnect|tighten|torque|mount|secure|reassemble|assemble|replace|insert|position|bolt)\b/i;
+const BAG_REV=/\breverse\b.*\b(removal|disassembly|order)\b|\b(removal|disassembly)\b.*\breverse\b/i;
+const BAG_STOP=new Set("a an and the of to for with on in from at by its it this that these those then into onto off out up down as or be is are using use new old all any each both two three four five six eight bolts bolt nuts nut screws screw clips clip".split(" "));
+const bagToks=s=>String(s||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>2&&!BAG_STOP.has(w)&&!BAG_OFF.test(w)&&!BAG_ON.test(w));
+function bagEnsure(code,ref,step,what){
+  if(!S.bags[code]){ S.bags[code]={code,ref,step,what:String(what||"").slice(0,140),where:"",state:"off",at:Date.now()}; save("bags"); }
+  return S.bags[code];
+}
+/* the step that puts this bag back, or -1: the later install step sharing the most part words, else "reverse of removal" */
+function bagTarget(p,step){
+  if(step==null||!p||!p.steps) return -1;
+  const want=new Set(bagToks(p.steps[step])); let best=-1, score=0;
+  p.steps.forEach((s,j)=>{ if(j<=step||!BAG_ON.test(s)||/^\W*(remove|disconnect|detach)\b/i.test(s)) return;
+    const n=bagToks(s).filter(w=>want.has(w)).length; if(n>score){ score=n; best=j; } });
+  if(best>=0) return best;
+  return p.steps.findIndex((s,j)=>j>step&&BAG_REV.test(s));
+}
+/* a bag's install step: the one you picked in the bag, else the matched one */
+const bagBack=(p,b)=>b.back!=null&&p&&b.back<p.steps.length?b.back:bagTarget(p,b.step);
+const bagTag=(b,verb,kind)=>'<button class="bagchip '+kind+'" type="button" data-bag="'+esc(b.code)+'"><span class="bk">'+verb+'</span><span class="bc">'+esc(b.code)+'</span>'+(b.where?'<span class="bw">'+esc(b.where)+'</span>':'')+'</button>';
+const bagsOfJob=ref=>Object.values(S.bags).filter(b=>b.ref===ref);
+const bagWhere=b=>b.where?" · "+b.where:"";
+/* "Bagged WP-03" on the removal step, "Use bag WP-03" on the install step */
+function bagChips(p,i){
+  const mine=bagsOfJob(p.key); if(!mine.length) return "";
+  const out=[];
+  mine.filter(b=>b.step===i).forEach(b=>out.push(bagTag(b,b.state==="on"?"Back on":"Bagged",b.state==="on"?"on":"off")));
+  mine.filter(b=>b.state==="off"&&b.step!=null&&b.step!==i&&bagBack(p,b)===i).forEach(b=>out.push(bagTag(b,"Use bag","use")));
+  return out.length?'<span class="bagchips bs-c lbx">'+out.join("")+'</span>':"";
+}
+/* the "what's left" check under a job's steps */
+function bagLeft(p){
+  const off=bagsOfJob(p.key).filter(b=>b.state==="off"); if(!off.length) return "";
+  const n=p.steps.length, done=(S.steps[p.key]||[]).length, end=n&&done>=n-1;
+  const loose=off.filter(b=>bagBack(p,b)<0);
+  if(!end&&!loose.length) return "";
+  const list=end?off:loose;
+  return '<div class="panel bagleft'+(end?' warn':'')+'"><h3>'+(end?'Still off the car':'Bags with no install step')+'<small>'+list.length+'</small></h3><div class="pad col">'+
+    '<p class="fine">'+(end?"These bags haven't gone back on yet. Check them before you call the job done.":"The app couldn't tell which step puts these back. Mark them back on when they're done.")+'</p>'+
+    '<div class="bagchips">'+list.map(b=>'<button class="bagchip use" type="button" data-bag="'+esc(b.code)+'">'+esc(b.code)+esc(bagWhere(b))+'</button>').join("")+'</div></div></div>';
+}
+/* tag buttons and bag chips on each step of the open page */
+function lbWireSteps(key){
+  const p=jobOf(key); if(!p) return; const lis=[...document.querySelectorAll("#doc ol > li")];
+  lis.forEach((li,i)=>{ li.querySelectorAll(":scope > .lbx").forEach(n=>n.remove());
+    const b=document.createElement("button"); b.type="button"; b.className="iconbtn lbtag lbx"; b.dataset.lbstep=i; b.setAttribute("aria-label","Make a label for step "+(i+1)); b.title="Label"; b.innerHTML=ICON_TAG;
+    const ck=li.querySelector(":scope > .stepck"); li.insertBefore(b,ck?ck.nextSibling:li.firstChild);
+    const ch=bagChips(p,i); if(ch){ const d=document.createElement("div"); d.className="lbx stepx"; d.innerHTML=ch; const sub=li.querySelector(":scope > ol, :scope > ul"); li.insertBefore(d,sub||null); } });
+  const old=$("#bagLeft"); if(old) old.remove();
+  const left=bagLeft(p); if(left){ const d=document.createElement("div"); d.id="bagLeft"; d.innerHTML=left; const nb=document.querySelector(".nextbar")||$("#doc"); nb.after(d); }
+}
+/* ticking an install step puts its bags back on; unticking it takes them off again */
+function bagStep(key,i,on){
+  const p=jobOf(key); if(!p) return; let ch=0;
+  bagsOfJob(key).forEach(b=>{ if(b.step===i||bagBack(p,b)!==i) return;
+    if(on&&b.state==="off"){ b.state="on"; b.onAt=Date.now(); b.onBy=i; ch++; }
+    else if(!on&&b.state==="on"&&b.onBy===i){ b.state="off"; delete b.onAt; delete b.onBy; ch++; } });
+  if(ch) save("bags");
+  if(bagsOfJob(key).length) lbWireSteps(key);
+  if(ch&&on) toast(ch===1?"Bag marked back on the car":ch+" bags marked back on the car");
+}
+
+/* ---------- Garage › Bags ---------- */
+function viewBags(){
+  const all=Object.values(S.bags), off=all.filter(b=>b.state==="off"), on=all.filter(b=>b.state==="on"), nq=lbQ().length;
+  const lbBtn='<div class="row-actions"><button class="btn" type="button" data-lbopen>'+ICON_TAG+'Labels'+(nq?' to print ('+nq+')':'')+'</button></div>';
+  if(!all.length) return '<div class="empty"><strong>No bags yet</strong>When you take something apart, tap the tag beside that step to label its bag of bolts. Each bag shows up here with where you stored it, and the install step tells you which bag to grab.</div>'+lbBtn;
+  const byJob=new Map(); off.forEach(b=>{ const k=b.ref||""; if(!byJob.has(k)) byJob.set(k,[]); byJob.get(k).push(b); });
+  const row=b=>{ const p=jobOf(b.ref), tgt=p?bagBack(p,b):-1;
+    return '<li class="row"><button class="main bagrow" type="button" data-bag="'+esc(b.code)+'"><span class="lbcode">'+esc(b.code)+'</span><span class="lbt"><b>'+esc(b.what||(p?p.title:"Bag"))+'</b><span class="fine">'+(b.where?"📍 "+esc(b.where)+" · ":"")+(b.state==="on"?"Back on":tgt>=0?"Goes back at step "+(tgt+1):p?"No install step found":"Your own label")+'</span></span></button></li>'; };
+  return '<div class="jstats"><div><b>'+off.length+'</b><span>off the car</span></div><div><b>'+on.length+'</b><span>back on</span></div><div><b>'+[...byJob.keys()].filter(Boolean).length+'</b><span>job'+([...byJob.keys()].filter(Boolean).length===1?'':'s')+' apart</span></div></div>'+lbBtn+bagOrderHTML()+
+    [...byJob].map(([ref,list])=>{ const p=jobOf(ref); return '<div class="panel"><h3>'+(p?'<button class="linkbtn" type="button" data-open="'+esc(ref)+'">'+esc(p.title)+'</button>':'Other bags')+'<small>'+list.length+'</small></h3><ul class="rows">'+list.sort((a,b)=>(a.step??-1)-(b.step??-1)).map(row).join("")+'</ul></div>'; }).join("")+
+    (on.length?'<details class="panel tqp bagon"><summary><span>Back on the car</span><small>'+on.length+'</small></summary><ul class="rows">'+on.map(row).join("")+'</ul></details>':'');
+}
+/* put-back order across jobs: last apart, first back together */
+function bagOrderHTML(){
+  const jobs=new Map(); Object.values(S.bags).filter(b=>b.state==="off"&&b.ref).forEach(b=>{ const j=jobs.get(b.ref)||{ref:b.ref,n:0,last:0}; j.n++; j.last=Math.max(j.last,b.at); jobs.set(b.ref,j); });
+  if(jobs.size<2) return "";
+  const order=[...jobs.values()].sort((a,b)=>b.last-a.last);
+  return '<div class="panel"><h3>Put-back order<small>'+order.length+' jobs</small></h3><ol class="rows bagorder">'+order.map((j,i)=>{ const p=jobOf(j.ref); return '<li class="row"><button class="main" type="button" data-open="'+esc(j.ref)+'"><span class="n">'+(i+1)+'</span><span class="t">'+esc(p?p.title:"Job")+'</span><span class="cpg">'+j.n+' bag'+(j.n===1?'':'s')+'</span></button></li>'; }).join("")+'</ol>'+
+    '<div class="pad"><p class="fine">Roughly the reverse of how it came apart: the last job you took apart usually goes back first. Check Clark\'s page where one part has to go in before another.</p></div></div>';
+}
+
+/* ---------- one bag ---------- */
+let BAG=null;
+function bagOpen(code){ BAG=code; bagRender(); }
+function bagClose(){ BAG=null; const el=$("#bagm"); if(el) el.remove(); if(!LB) document.body.style.overflow=""; const y=window.scrollY; render(); window.scrollTo(0,y); }
+function bagRender(){
+  const b=S.bags[BAG]; if(!b){ bagClose(); return; }
+  let el=$("#bagm"); if(!el){ el=document.createElement("div"); el.id="bagm"; el.className="sheet lbm"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label","Bag "+b.code); document.body.appendChild(el); document.body.style.overflow="hidden"; }
+  const p=jobOf(b.ref), tgt=p?bagBack(p,b):-1, own0=(S.labels.codes[b.code]||{}).k==="own";
+  el.innerHTML='<div class="card">'+
+    '<div class="lbtop"><button class="btn small" type="button" data-bagx="close">✕ Close</button><span class="lbtitle">Bag '+esc(b.code)+'</span><span></span></div>'+
+    '<div class="seg slider" role="tablist" style="--n:2;--i:'+(b.state==="on"?1:0)+'"><button type="button" role="tab" data-bagst="off" aria-selected="'+(b.state==="off")+'">Off the car</button><button type="button" role="tab" data-bagst="on" aria-selected="'+(b.state==="on")+'">Back on</button></div>'+
+    '<div class="panel"><div class="pad col">'+
+      '<label class="fld"><span>What\'s in it</span><input id="bagWhat" maxlength="140" value="'+esc(b.what)+'" placeholder="e.g. 6 water pump bolts, 2 studs"></label>'+
+      '<label class="fld"><span>Where it\'s stored</span><input id="bagWhere" maxlength="60" value="'+esc(b.where)+'" placeholder="e.g. Shelf 2, bin B"></label>'+
+      stripHTML(own("bag:"+b.code),"Photos")+
+    '</div></div>'+
+    (p?'<div class="panel"><h3>'+esc(p.title)+'</h3><div class="pad col">'+
+      (b.step!=null?'<p><b>Came off at step '+(b.step+1)+'</b> '+esc(p.steps[b.step]||"")+'</p>':'')+
+      (b.step!=null?'<label class="fld"><span>Goes back at</span><select id="bagBack"><option value="-1"'+(tgt<0?' selected':'')+'>No step: I\'ll mark it back on myself</option>'+p.steps.map((x,j)=>j>b.step?'<option value="'+j+'"'+(j===tgt?' selected':'')+'>Step '+(j+1)+': '+esc(x.slice(0,70))+'</option>':'').join("")+'</select></label>'+
+        '<p class="fine">'+(b.back!=null?'You picked this step.':tgt>=0?'Matched by the part names in Clark\'s steps. Check it\'s the right one.':'The app couldn\'t find the step that puts this back.')+(tgt>=0?' Ticking that step marks this bag back on.':' Mark it back on when it\'s done.')+'</p>':'')+
+      '<div class="row-actions"><button class="btn small" type="button" data-bagx="open">Open the job</button><button class="btn small" type="button" data-bagx="label">'+ICON_TAG+'Print label again</button></div>'+
+    '</div></div>':own0?'<div class="row-actions"><button class="btn small" type="button" data-bagx="label">'+ICON_TAG+'Print label again</button></div>':'')+
+    '<details class="panel tqp"><summary><span>Missing or damaged hardware</span></summary><div class="pad col">'+
+      '<label class="fld"><span>What needs replacing</span><input id="hwName" placeholder="e.g. Water pump bolt"></label>'+
+      '<div class="lbpair"><label class="fld"><span>Size or part number</span><input id="hwPn" placeholder="e.g. M8 x 1.25 x 30"></label><label class="fld"><span>How many</span><input id="hwQty" type="number" inputmode="numeric" min="1" value="1"></label></div>'+
+      '<div><button class="btn" type="button" data-bagx="hw">Add to parts list</button></div>'+
+      '<p class="fine">It goes on Garage › Parts list'+(p?', linked to this job':'')+'.</p></div></details>'+
+    '<div><button class="btn small danger" type="button" data-bagx="del">Delete this bag</button></div>'+
+  '</div>';
+  fillStrips();
+}
+
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const st=t.closest("[data-lbstep]"); if(st){ e.stopPropagation(); const p=current&&jobOf(current.key); if(p) lbAdd([lbForStep(p,+st.dataset.lbstep)]); return; }
+  const jb=t.closest("[data-lbjob]"); if(jb){ const p=jobOf(jb.dataset.lbjob); if(p) lbAdd([lbForJob(p)]); return; }
+  const gg=t.closest("[data-lbgo]"); if(gg){ lbGo(gg.dataset.lbgo); return; }
+  if(t.closest("[data-lbopen]")){ lbOpen(); return; }
+  const bg=t.closest("[data-bag]"); if(bg&&!t.closest("#bagm")){ e.stopPropagation(); bagOpen(bg.dataset.bag); return; }
+  if(LB&&t.closest("#lbm")){
+    if(t===$("#lbm")){ lbClose(); return; }
+    const o=t.closest("[data-lbout]"); if(o){ LB.out=S.ui.lbOut=o.dataset.lbout; lbSaveQ(); lbRender(); return; }
+    const d=t.closest("[data-lbdel]"); if(d){ lbQ().splice(+d.dataset.lbdel,1); lbSaveQ(); lbRender(); return; }
+    const a=(t.closest("[data-lb]")||{}).dataset; if(!a) return;
+    if(a.lb==="close") lbClose();
+    else if(a.lb==="clear"){ S.ui.lq=[]; lbSaveQ(); lbRender(); }
+    else if(a.lb==="print") lbPrint();
+    else if(a.lb==="share") lbShare();
+    else if(a.lb==="dl") lbDownload();
+    else if(a.lb==="own"){ const tt=$("#lbOwnT").value.trim(); if(!tt){ $("#lbOwnT").focus(); return; } const L=lbForOwn(tt.slice(0,60),$("#lbOwnS").value.trim().slice(0,90),$("#lbOwnBag").checked); lbQ().push(L); lbSaveQ(); lbRender(); toast("Added "+L.code); }
+    return;
+  }
+  if(!BAG||!t.closest("#bagm")) return; const b=S.bags[BAG]; if(!b) return;
+  if(t===$("#bagm")){ bagClose(); return; }
+  const s2=t.closest("[data-bagst]"); if(s2){ b.state=s2.dataset.bagst; if(b.state==="on") b.onAt=Date.now(); else { delete b.onAt; delete b.onBy; } save("bags"); bagRender(); return; }
+  const a=(t.closest("[data-bagx]")||{}).dataset; if(!a) return;
+  if(a.bagx==="close") bagClose();
+  else if(a.bagx==="hw"){ const name=$("#hwName").value.trim(); if(!name){ $("#hwName").focus(); return; }
+    S.parts.push({id:uidMake(),name:name.slice(0,120),pn:$("#hwPn").value.trim().slice(0,40),price:"",qty:Math.max(1,Math.round(+$("#hwQty").value||1)),bought:false,k:b.ref||null,at:Date.now(),bag:b.code});
+    save("parts"); toast("Added to your parts list"); $("#hwName").value=""; $("#hwPn").value=""; $("#hwQty").value=1; }
+  else if(a.bagx==="open"){ const ref=b.ref, step=b.step; BAG=null; $("#bagm").remove(); document.body.style.overflow=""; $("#q").value=""; openPage(ref);
+    if(step!=null) setTimeout(()=>{ const li=document.querySelectorAll("#doc ol > li")[step]; if(li){ const y=li.getBoundingClientRect().top+window.scrollY-window.innerHeight/3; window.scrollTo({top:Math.max(0,y)}); } },80); }
+  else if(a.bagx==="label"){ const p=jobOf(b.ref), e0=S.labels.codes[b.code]; let L=null;
+    if(p) L=b.step!=null?lbForStep(p,b.step):lbForJob(p); else if(e0&&e0.k==="own") L={code:b.code,t:e0.t,s:e0.s,kind:"bag"};
+    if(L){ BAG=null; $("#bagm").remove(); lbAdd([L]); } }
+  else if(a.bagx==="del"){ const btn=t.closest("[data-bagx]"); if(!btn.dataset.sure){ btn.dataset.sure="1"; btn.textContent="Tap again to delete"; return; } const gone=S.bags[BAG]; delete S.bags[BAG]; save("bags"); bagClose(); toast("Bag deleted",()=>{ S.bags[gone.code]=gone; save("bags"); render(); }); }
+},true);
+document.addEventListener("input",e=>{
+  if(!BAG||!e.target.closest("#bagm")) return; const b=S.bags[BAG]; if(!b) return;
+  if(e.target.id==="bagWhat") b.what=e.target.value.slice(0,140); else if(e.target.id==="bagWhere") b.where=e.target.value.slice(0,60); else return;
+  clearTimeout(bagRender.t); bagRender.t=setTimeout(()=>save("bags"),400);
+});
+document.addEventListener("change",e=>{
+  if(BAG&&e.target.id==="bagBack"){ const b=S.bags[BAG]; if(b){ b.back=+e.target.value; save("bags"); bagRender(); } return; }
+  if(!LB||!e.target.closest("#lbm")) return; const t=e.target;
+  if(t.id==="lbSheet"){ LB.sheet=S.ui.lbSheet=t.value; lbSaveQ(); }
+  else if(t.id==="lbTape"){ LB.tape=S.ui.lbTape=t.value; lbSaveQ(); lbRender(); }
+  else if(t.id==="lbQr"){ LB.qr=S.ui.lbQr=t.checked; lbSaveQ(); if(LB.out==="share") lbPreview(); }
+});
+document.addEventListener("keydown",e=>{ if(e.key!=="Escape"&&!(IS_TV&&e.key==="Backspace"&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; if(BAG){ e.preventDefault(); bagClose(); } else if(LB){ e.preventDefault(); lbClose(); } });
+/* a scanned QR opens the app at #l=CODE */
+function lbHash(){ const m=location.hash.match(/^#l=([A-Za-z0-9-]+)/); if(!m) return false; history.replaceState(null,"",location.pathname+location.search); if(!lbGo(decodeURIComponent(m[1]))) toast("Label "+decodeURIComponent(m[1]).toUpperCase()+" isn't on this device. Open it on the phone or computer that made it."); return true; }
+
+/* ---------- Router ---------- */
 let current=null; // {key, anchor} when reading a page
 const backStack=[];
 const RP={"engines":[{"id":"stock","name":"Keep stock 2.5 8V","sub":"Rebuild the original M44 four","hp":"~150 hp (stock 1988)","diff":1},{"id":"ls","name":"GM LS V8","sub":"LS1/LS6, 5.3/6.0 truck, LS3","hp":"350-450 hp typical","diff":3},{"id":"k07","name":"VW 07K 2.5 five","sub":"Jetta/Golf/Rabbit/Beetle 2005-14","hp":"150-170 hp stock, turbo-friendly","diff":3}],"trans":[{"id":"t944","name":"944 5-speed (rebuild)","sub":"The car's own transaxle"},{"id":"t951","name":"944 Turbo transaxle","sub":"Stronger 5-speed from a 951"},{"id":"t01e","name":"Audi 01E 6-speed","sub":"2WD version, imported from Europe"},{"id":"tc5","name":"C5 Corvette transaxle","sub":"1997-2004 rear 6-speed + torque tube"}],"combo":{"stock|t944":{"lv":"ok","note":"Factory setup. Everything is in Clark's manual."},"stock|t951":{"lv":"warn","note":"Usually a strength or ratio upgrade. Check clutch and torque tube compatibility first (turbo cars use a different clutch)."},"stock|t01e":{"lv":"no","note":"Not worth it on a stock engine. The 01E needs custom machining."},"stock|tc5":{"lv":"no","note":"Not a sensible pairing."},"ls|t944":{"lv":"warn","note":"G-Force's kit keeps the stock transaxle and torque tube. Owners report the NA transaxle and axles are the weak link at V8 torque."},"ls|t951":{"lv":"ok","note":"Common upgrade path for V8 cars. Confirm parts with your kit vendor."},"ls|t01e":{"lv":"expert","note":"Done on Rennlist with an LS3: bolts to the torque tube, but needs a machined coupler, a shorter left axle and shifter changes."},"ls|tc5":{"lv":"expert","note":"Major fabrication. The one documented 944 build reworked the rear suspension; the owner said a tube-frame car would have cost less."},"k07|t944":{"lv":"ok","note":"Keeps the 944 rear end. The work is at the front: bellhousing, mounts, ECU."},"k07|t951":{"lv":"ok","note":"Good match if you plan to turbocharge the five."},"k07|t01e":{"lv":"expert","note":"An all-VW/Audi drivetrain. Same custom coupler, axle and shifter work as the LS + 01E builds."},"k07|tc5":{"lv":"no","note":"Not a sensible pairing."}},"phases":[{"id":"p1","name":"Plan & paperwork"},{"id":"p2","name":"Teardown & catalog"},{"id":"p3","name":"Body & rust"},{"id":"p4","name":"Paint"},{"id":"p5","name":"Suspension, steering & brakes"},{"id":"p6","name":"Engine"},{"id":"p7","name":"Clutch, torque tube & transaxle"},{"id":"p8","name":"Fuel, cooling & electrical"},{"id":"p9","name":"Interior & trim"},{"id":"p10","name":"Reassembly & shakedown"}],"tasks":[{"id":"baseline-inspection-compression-leak-down","ph":"p1","sys":"plan","tag":"check","title":"Baseline inspection: compression, leak-down, rust map, photos","hrs":6,"lo":0,"hi":60,"k":"shop-manual/eng-15.htm","note":"Record what you start with. It sets the budget and tells you which jobs can wait."},{"id":"decode-vin-and-option-codes","ph":"p1","sys":"plan","tag":"check","title":"Decode VIN and option codes","hrs":1,"lo":0,"hi":0,"k":"shop-manual/body-01.htm"},{"id":"check-your-state-s-rules","ph":"p1","sys":"plan","tag":"check","title":"Check your state's rules for an engine swap before buying anything","hrs":2,"lo":0,"hi":0,"e":["ls","k07"],"note":"Rules vary by state. In California the donor engine must be the same model year as the car or newer, keep all of its emissions equipment, and pass a BAR Referee inspection. Some states exempt cars this old. Confirm locally.","u":true},{"id":"tell-your-insurer-about-the","ph":"p1","sys":"plan","tag":"check","title":"Tell your insurer about the swap; ask about agreed-value cover","hrs":1,"lo":0,"hi":0,"e":["ls","k07"]},{"id":"buy-the-ls-donor-engine","ph":"p1","sys":"eng","tag":"source","title":"Buy the LS donor engine (with harness and ECU)","hrs":6,"lo":1500,"hi":5000,"e":["ls"],"note":"Common picks: LS1 (1998-2002 Camaro/Firebird, 1997-2004 C5 Corvette) or cheaper 5.3/6.0 truck engines (LM7, LQ4). Truck intakes and accessories are tall: plan on car-style parts to clear the hood (verify for your hood).","u":true,"lead":4},{"id":"buy-an-ls-swap-kit","ph":"p1","sys":"eng","tag":"source","title":"Buy an LS swap kit: mounts, crossmember spacers, oil pan, bellhousing adapter","hrs":3,"lo":2000,"hi":4500,"e":["ls"],"note":"Example: G-Force GF-LS944. Adapts a C5 bellhousing to the 944 torque tube, keeps the 944 power steering pump, needs a remote oil filter. Price varies; get a quote.","u":true,"lead":6},{"id":"find-a-c5-manual-bellhousing","ph":"p1","sys":"drive","tag":"source","title":"Find a C5 manual bellhousing, LS flywheel and clutch","hrs":3,"lo":600,"hi":1500,"e":["ls"],"t":["t944","t951","t01e"],"note":"The G-Force kit does not include the bellhousing. Its kit has the GM slave, remote bleeder and a 944-spline clutch disc.","lead":3},{"id":"buy-the-07k-donor-with","ph":"p1","sys":"eng","tag":"source","title":"Buy the 07K donor (with harness, ECU, key and cluster if possible)","hrs":5,"lo":600,"hi":2500,"e":["k07"],"note":"2005-2014 VW Jetta, Golf, Rabbit, Beetle or Passat 2.5. Codes BGP/BGQ early, CBTA/CBUA from 2008. One Rennlist builder paid $600 for a CBU with harness. VW ECUs have an immobilizer: bring the key and cluster or plan a standalone ECU.","u":true,"lead":4},{"id":"source-the-944-turbo-transaxle","ph":"p1","sys":"drive","tag":"source","title":"Source the 944 Turbo transaxle","hrs":4,"lo":1200,"hi":3500,"k":"shop-manual/trans-04.htm","t":["t951"],"note":"Check the code stamped on the case against Clark's code list. Confirm with the seller or a 944 specialist which clutch and torque tube it needs with your engine.","u":true,"lead":4},{"id":"import-a-2wd-audi-01e","ph":"p1","sys":"drive","tag":"source","title":"Import a 2WD Audi 01E from Europe","hrs":4,"lo":600,"hi":1500,"t":["t01e"],"note":"Forum reports say the US only got the quattro 01E. The Rennlist builder paid about 500 euro shipped from Germany for a TDI unit. Allow for customs and freight damage.","u":true,"lead":8},{"id":"feasibility-review-before-buying-anything","ph":"p1","sys":"drive","tag":"check","title":"Feasibility review before buying anything for the C5 transaxle","hrs":4,"lo":0,"hi":0,"t":["tc5"],"note":"The Corvette's gearbox and differential sit at the rear on their own torque tube. The only documented 944 conversion needed reworked rear suspension. Talk to someone who has done it before committing.","u":true},{"id":"buy-a-complete-c5-drivetrain","ph":"p1","sys":"drive","tag":"source","title":"Buy a complete C5 drivetrain: transaxle, torque tube, shifter, axles","hrs":6,"lo":2500,"hi":5000,"t":["tc5"],"u":true,"lead":6},{"id":"put-the-car-on-stands","ph":"p2","sys":"body","tag":"restore","title":"Put the car on stands safely","hrs":1,"lo":0,"hi":80,"k":"shop-manual/body-07.htm"},{"id":"bag-tag-and-photograph-every","ph":"p2","sys":"plan","tag":"restore","title":"Bag, tag and photograph every part as it comes off","hrs":10,"lo":40,"hi":120},{"id":"pull-the-engine-and-transaxle","ph":"p2","sys":"eng","tag":"restore","title":"Pull the engine and transaxle","hrs":10,"lo":0,"hi":150,"k":"shop-manual/eng-01.htm"},{"id":"remove-the-torque-tube","ph":"p2","sys":"drive","tag":"restore","title":"Remove the torque tube","hrs":4,"lo":0,"hi":0,"k":"shop-manual/trans-05.htm"},{"id":"sell-the-original-engine-and","ph":"p2","sys":"eng","tag":"source","title":"Sell the original engine and parts you won't reuse","hrs":3,"lo":-1500,"hi":-400,"e":["ls","k07"],"note":"Offsets the swap. Negative cost = money back."},{"id":"strip-the-interior-seats-carpet","ph":"p2","sys":"int","tag":"restore","title":"Strip the interior: seats, carpet, dash","hrs":8,"lo":0,"hi":0,"k":"shop-manual/body-24.htm"},{"id":"label-and-remove-the-main","ph":"p2","sys":"elec","tag":"restore","title":"Label and remove the main harness","hrs":6,"lo":0,"hi":30},{"id":"media-blast-or-strip-map","ph":"p3","sys":"body","tag":"restore","title":"Media blast or strip; map all rust","hrs":12,"lo":600,"hi":2500},{"id":"repair-the-battery-tray-area","ph":"p3","sys":"body","tag":"restore","title":"Repair the battery tray area","hrs":8,"lo":60,"hi":600,"k":"shop-manual/body-06.htm","note":"The classic 944 rust spot. Check the floor under it too."},{"id":"floors-sills-rear-hatch-seal","ph":"p3","sys":"body","tag":"restore","title":"Floors, sills, rear hatch seal area: cut and weld rust","hrs":20,"lo":200,"hi":2000,"u":true},{"id":"nose-panel-off-for-access","ph":"p3","sys":"body","tag":"restore","title":"Nose panel off for access, then refit","hrs":3,"lo":0,"hi":40,"k":"shop-manual/body-09.htm"},{"id":"sunroof-service-gears-seals-and","ph":"p3","sys":"body","tag":"restore","title":"Sunroof: service gears, seals and drains","hrs":4,"lo":40,"hi":250,"k":"shop-manual/body-03.htm"},{"id":"headlight-motors-clean-lube-test","ph":"p3","sys":"body","tag":"restore","title":"Headlight motors: clean, lube, test","hrs":3,"lo":0,"hi":120,"k":"shop-manual/elect-21.htm"},{"id":"trim-tunnel-firewall-or-crossmember","ph":"p3","sys":"body","tag":"fab","title":"Trim tunnel, firewall or crossmember for the swap (per kit instructions)","hrs":6,"lo":0,"hi":300,"e":["ls","k07"],"note":"The G-Force LS kit says some crossmembers need slight clearancing. 07K builds report custom work around the sump and strut towers.","u":true},{"id":"rework-rear-suspension-pickups-and","ph":"p3","sys":"body","tag":"fab","title":"Rework rear suspension pickups and transaxle cradle for the C5 unit","hrs":40,"lo":1500,"hi":6000,"t":["tc5"],"u":true},{"id":"pick-and-confirm-paint-code","ph":"p4","sys":"paint","tag":"restore","title":"Pick and confirm paint code","hrs":1,"lo":0,"hi":0,"k":"shop-manual/body-02.htm"},{"id":"prep-prime-block-sand-and","ph":"p4","sys":"paint","tag":"restore","title":"Prep, prime, block sand and paint","hrs":60,"lo":3000,"hi":12000,"k":"shop-manual/body-21.htm"},{"id":"stone-guard-and-seam-sealer","ph":"p4","sys":"paint","tag":"restore","title":"Stone guard and seam sealer","hrs":4,"lo":60,"hi":200,"k":"shop-manual/body-20.htm"},{"id":"rebuild-or-replace-front-control","ph":"p5","sys":"susp","tag":"restore","title":"Rebuild or replace front control arms","hrs":5,"lo":250,"hi":900,"k":"shop-manual/susp-10.htm"},{"id":"struts-and-shocks","ph":"p5","sys":"susp","tag":"restore","title":"Struts and shocks","hrs":6,"lo":300,"hi":1200,"k":"shop-manual/susp-02.htm"},{"id":"torsion-bars-remove-inspect-re","ph":"p5","sys":"susp","tag":"restore","title":"Torsion bars: remove, inspect, re-index","hrs":8,"lo":0,"hi":400,"k":"shop-manual/susp-06.htm"},{"id":"front-and-rear-wheel-bearings","ph":"p5","sys":"susp","tag":"restore","title":"Front and rear wheel bearings","hrs":6,"lo":100,"hi":400,"k":"shop-manual/susp-08.htm"},{"id":"sway-bars-and-bushings","ph":"p5","sys":"susp","tag":"restore","title":"Sway bars and bushings","hrs":3,"lo":80,"hi":300,"k":"shop-manual/susp-12.htm"},{"id":"steering-rack-rebuild-or-replace","ph":"p5","sys":"steer","tag":"restore","title":"Steering rack rebuild or replace","hrs":6,"lo":150,"hi":700,"k":"shop-manual/steer-03.htm"},{"id":"master-cylinder-calipers-rotors-pads","ph":"p5","sys":"brake","tag":"restore","title":"Master cylinder, calipers, rotors, pads, lines","hrs":10,"lo":500,"hi":1800,"k":"shop-manual/brake-06.htm"},{"id":"parking-brake-adjust","ph":"p5","sys":"brake","tag":"restore","title":"Parking brake adjust","hrs":1,"lo":0,"hi":40,"k":"shop-manual/brake-05.htm"},{"id":"upgrade-brakes-and-springs-for","ph":"p5","sys":"brake","tag":"restore","title":"Upgrade brakes and springs for V8 power","hrs":8,"lo":800,"hi":3000,"e":["ls"],"note":"Common advice for V8 cars; 951 or 968 brake parts are typical. The G-Force kit leaves room for a BMW hydroboost adapter.","u":true},{"id":"machine-shop-inspect-bores-crank","ph":"p6","sys":"eng","tag":"restore","title":"Machine shop: inspect bores, crank, head","hrs":4,"lo":500,"hi":2500,"e":["stock"]},{"id":"head-valve-job-cam-seals","ph":"p6","sys":"eng","tag":"restore","title":"Head: valve job, cam seals, new head gasket","hrs":10,"lo":400,"hi":1200,"k":"shop-manual/cyl-01.htm","e":["stock"]},{"id":"timing-and-balance-shaft-belts","ph":"p6","sys":"eng","tag":"restore","title":"Timing and balance shaft belts, rollers, tensioner","hrs":6,"lo":250,"hi":500,"k":"shop-manual/eng-05.htm","e":["stock"],"note":"The 944's most important job. Clark's ENG-04 covers why."},{"id":"water-pump","ph":"p6","sys":"eng","tag":"restore","title":"Water pump","hrs":3,"lo":120,"hi":300,"k":"shop-manual/cool-07.htm","e":["stock"]},{"id":"oil-cooler-seals-front-crank","ph":"p6","sys":"eng","tag":"restore","title":"Oil cooler seals, front crank and balance shaft seals","hrs":5,"lo":60,"hi":200,"k":"shop-manual/lube-01.htm","e":["stock"]},{"id":"oil-pan-gasket-and-oil","ph":"p6","sys":"eng","tag":"restore","title":"Oil pan gasket and oil pump check","hrs":4,"lo":60,"hi":350,"k":"shop-manual/lube-06.htm","e":["stock"]},{"id":"engine-mounts","ph":"p6","sys":"eng","tag":"restore","title":"Engine mounts","hrs":3,"lo":150,"hi":350,"k":"shop-manual/eng-12.htm","e":["stock"]},{"id":"injectors-cleaned-and-flow-tested","ph":"p6","sys":"eng","tag":"restore","title":"Injectors cleaned and flow tested","hrs":2,"lo":80,"hi":200,"k":"shop-manual/fuel-12.htm","e":["stock"]},{"id":"refresh-the-ls-on-a","ph":"p6","sys":"eng","tag":"restore","title":"Refresh the LS on a stand: rear main, oil pump, timing chain, water pump, knock sensors","hrs":14,"lo":400,"hi":1200,"e":["ls"],"note":"Gen III knock sensors sit in the valley under the intake: easy now, miserable later."},{"id":"refresh-the-07k-on-a","ph":"p6","sys":"eng","tag":"restore","title":"Refresh the 07K on a stand: timing chains and tensioners, seals, water pump","hrs":12,"lo":300,"hi":900,"e":["k07"],"note":"The 07K's chains are on the flywheel end, so this is far easier with the engine out.","u":true},{"id":"fit-the-oil-pan-and","ph":"p6","sys":"eng","tag":"fab","title":"Fit the oil pan and remote oil filter; check crossmember clearance","hrs":4,"lo":0,"hi":250,"e":["ls"]},{"id":"engine-mounts-for-the-07k","ph":"p6","sys":"eng","tag":"fab","title":"Engine mounts for the 07K (adapted Audi mounts or vendor parts)","hrs":10,"lo":200,"hi":900,"e":["k07"],"note":"Iroz Motorsport made mounts and a sump for Audi installs; 944 parts may differ.","u":true},{"id":"check-sump-clearance-custom-pan","ph":"p6","sys":"eng","tag":"fab","title":"Check sump clearance; custom pan if needed","hrs":6,"lo":0,"hi":800,"e":["k07"],"u":true},{"id":"intake-and-exhaust-manifold-that","ph":"p6","sys":"eng","tag":"fab","title":"Intake and exhaust manifold that clear strut towers and steering","hrs":12,"lo":300,"hi":1500,"e":["k07"],"u":true},{"id":"power-steering-custom-bracket-and","ph":"p6","sys":"steer","tag":"fab","title":"Power steering: custom bracket and pulley, or electric pump","hrs":6,"lo":150,"hi":700,"e":["k07"],"u":true},{"id":"headers-and-exhaust-that-clear","ph":"p6","sys":"eng","tag":"swap","title":"Headers and exhaust that clear the steering shaft","hrs":6,"lo":800,"hi":2000,"e":["ls"],"note":"G-Force sells long-tube headers made to clear the 944 steering shaft."},{"id":"test-fit-the-engine-with","ph":"p6","sys":"eng","tag":"swap","title":"Test-fit the engine with the kit's mounts and spacers","hrs":6,"lo":0,"hi":0,"e":["ls"]},{"id":"clutch-pressure-plate-master-and","ph":"p7","sys":"drive","tag":"restore","title":"Clutch, pressure plate, master and slave","hrs":6,"lo":350,"hi":900,"k":"shop-manual/clutch-01.htm","e":["stock"]},{"id":"torque-tube-bearings-and-coupler","ph":"p7","sys":"drive","tag":"restore","title":"Torque tube bearings and coupler","hrs":6,"lo":150,"hi":450,"k":"shop-manual/trans-05.htm"},{"id":"transaxle-fluid-seals-shift-linkage","ph":"p7","sys":"drive","tag":"restore","title":"Transaxle: fluid, seals, shift linkage bushings","hrs":6,"lo":100,"hi":400,"k":"shop-manual/trans-06.htm","t":["t944","t951"]},{"id":"consider-a-limited-slip-or","ph":"p7","sys":"drive","tag":"restore","title":"Consider a limited-slip or rebuild while it's out","hrs":8,"lo":500,"hi":2500,"k":"shop-manual/trans-04.htm","t":["t944","t951"],"u":true},{"id":"cv-joints-and-boots","ph":"p7","sys":"drive","tag":"restore","title":"CV joints and boots","hrs":4,"lo":100,"hi":500,"k":"shop-manual/susp-01.htm","t":["t944","t951"]},{"id":"bellhousing-adapter-gm-slave-and","ph":"p7","sys":"drive","tag":"swap","title":"Bellhousing adapter, GM slave and remote bleeder","hrs":5,"lo":0,"hi":0,"e":["ls"],"t":["t944","t951","t01e"]},{"id":"bellhousing-modify-a-vw-bellhousing","ph":"p7","sys":"drive","tag":"fab","title":"Bellhousing: modify a VW bellhousing to the 944 torque tube (or adapter plate)","hrs":16,"lo":300,"hi":1800,"e":["k07"],"note":"A Rennlist commenter says the 07K clutch is the same diameter as the 944's, so a 944 disc with a 07K pressure plate may work. Verify before ordering.","u":true},{"id":"machine-a-torque-tube-coupler","ph":"p7","sys":"drive","tag":"fab","title":"Machine a torque tube coupler for the 01E input","hrs":12,"lo":250,"hi":1800,"t":["t01e"],"note":"One builder pressed a 944 coupler into a 4140 piece bolted to an Audi S4 clutch hub. A shop quoted $1,800; the builder later sold a $250 version plus hubs.","u":true},{"id":"01e-axles-left-side-about","ph":"p7","sys":"drive","tag":"fab","title":"01E axles: left side about 0.5 in shorter; 944 flanges bolt on","hrs":6,"lo":300,"hi":1200,"t":["t01e"],"u":true},{"id":"01e-shifter-enlarge-the-shaft","ph":"p7","sys":"drive","tag":"fab","title":"01E shifter: enlarge the shaft hole, shorten the 944 rod about 5 in","hrs":6,"lo":0,"hi":150,"k":"shop-manual/trans-07.htm","t":["t01e"],"u":true},{"id":"01e-transaxle-mounts-early-or","ph":"p7","sys":"drive","tag":"fab","title":"01E transaxle mounts (early or late 944 mount with side plates)","hrs":4,"lo":0,"hi":200,"t":["t01e"]},{"id":"custom-torque-tube-length-and","ph":"p7","sys":"drive","tag":"fab","title":"Custom torque tube length and front mount for the C5 tube","hrs":20,"lo":500,"hi":2500,"t":["tc5"],"u":true},{"id":"custom-half-shafts-for-the","ph":"p7","sys":"drive","tag":"fab","title":"Custom half shafts for the C5 transaxle","hrs":6,"lo":800,"hi":2000,"t":["tc5"],"u":true},{"id":"fuel-pump-strainer-and-filter","ph":"p8","sys":"fuel","tag":"restore","title":"Fuel pump, strainer and filter","hrs":4,"lo":150,"hi":400,"k":"shop-manual/fuel-10.htm"},{"id":"fuel-pressure-regulator-and-lines","ph":"p8","sys":"fuel","tag":"restore","title":"Fuel pressure regulator and lines","hrs":3,"lo":80,"hi":300,"k":"shop-manual/fuel-07.htm","e":["stock"]},{"id":"raise-fuel-pressure-for-the","ph":"p8","sys":"fuel","tag":"swap","title":"Raise fuel pressure for the LS (about 58 psi) and check pump flow","hrs":5,"lo":150,"hi":500,"k":"shop-manual/fuel-04.htm","e":["ls"],"u":true},{"id":"fuel-system-for-the-07k","ph":"p8","sys":"fuel","tag":"swap","title":"Fuel system for the 07K: pressure, rail fittings","hrs":4,"lo":100,"hi":400,"k":"shop-manual/fuel-04.htm","e":["k07"],"u":true},{"id":"radiator-thermostat-fans-coolant-bleed","ph":"p8","sys":"cool","tag":"restore","title":"Radiator, thermostat, fans, coolant bleed","hrs":5,"lo":200,"hi":600,"k":"shop-manual/cool-04.htm","e":["stock"]},{"id":"bigger-aluminum-radiator-electric-fans","ph":"p8","sys":"cool","tag":"swap","title":"Bigger aluminum radiator, electric fans, new hose routing","hrs":8,"lo":400,"hi":1200,"k":"shop-manual/cool-04.htm","e":["ls","k07"],"u":true},{"id":"battery-grounds-alternator-starter","ph":"p8","sys":"elec","tag":"restore","title":"Battery, grounds, alternator, starter","hrs":5,"lo":200,"hi":700,"k":"shop-manual/elect-15.htm"},{"id":"gauges-cluster-lights-odometer-gears","ph":"p8","sys":"elec","tag":"restore","title":"Gauges, cluster lights, odometer gears","hrs":6,"lo":30,"hi":250,"k":"shop-manual/elect-19.htm"},{"id":"dme-relay-o2-sensor-dme","ph":"p8","sys":"elec","tag":"restore","title":"DME relay, O2 sensor, DME checks","hrs":3,"lo":60,"hi":250,"k":"shop-manual/fuel-05.htm","e":["stock"]},{"id":"ls-harness-and-ecu-plug","ph":"p8","sys":"elec","tag":"swap","title":"LS harness and ECU (plug-and-play harness, tuned GM ECU or aftermarket)","hrs":10,"lo":800,"hi":2500,"e":["ls"],"note":"Wire the 944 cluster's tach, temp, oil pressure and speedo. The 944 tach expects a 4-cylinder signal: set the ECU's tach output or add an adapter.","u":true},{"id":"07k-ecu-tuned-stock-motronic","ph":"p8","sys":"elec","tag":"swap","title":"07K ECU: tuned stock Motronic or standalone (VEMS plug-and-play uses the 07K harness)","hrs":10,"lo":750,"hi":1500,"e":["k07"],"note":"Sort the immobilizer, and convert the 5-cylinder tach signal for the 944 cluster.","u":true},{"id":"speedo-signal-from-the-01e","ph":"p8","sys":"elec","tag":"swap","title":"Speedo signal from the 01E (2-wire sensor to 3-wire 944, pull-up resistor)","hrs":2,"lo":0,"hi":20,"k":"shop-manual/elect-19.htm","t":["t01e"],"u":true},{"id":"heater-core-and-hvac-flaps","ph":"p8","sys":"cool","tag":"restore","title":"Heater core and HVAC flaps","hrs":6,"lo":100,"hi":400,"k":"shop-manual/hvac-03.htm"},{"id":"dash-crack-repair-or-replace","ph":"p9","sys":"int","tag":"restore","title":"Dash: crack repair or replace","hrs":8,"lo":100,"hi":1200,"k":"shop-manual/body-24.htm"},{"id":"seats-carpet-headliner","ph":"p9","sys":"int","tag":"restore","title":"Seats, carpet, headliner","hrs":16,"lo":500,"hi":3000},{"id":"door-panels-handles-windows","ph":"p9","sys":"int","tag":"restore","title":"Door panels, handles, windows","hrs":6,"lo":50,"hi":400,"k":"shop-manual/body-11.htm"},{"id":"steering-wheel","ph":"p9","sys":"int","tag":"restore","title":"Steering wheel","hrs":1,"lo":0,"hi":400,"k":"shop-manual/body-25.htm"},{"id":"stereo-and-speakers","ph":"p9","sys":"int","tag":"restore","title":"Stereo and speakers","hrs":4,"lo":100,"hi":800,"k":"shop-manual/elect-03.htm"},{"id":"install-engine-and-transaxle","ph":"p10","sys":"eng","tag":"restore","title":"Install engine and transaxle","hrs":10,"lo":0,"hi":0,"k":"shop-manual/eng-02.htm","e":["stock"]},{"id":"install-the-swap-engine-transaxle","ph":"p10","sys":"eng","tag":"swap","title":"Install the swap engine, transaxle and torque tube","hrs":14,"lo":0,"hi":0,"e":["ls","k07"]},{"id":"fill-fluids-prime-oil-first","ph":"p10","sys":"plan","tag":"check","title":"Fill fluids, prime oil, first start","hrs":3,"lo":150,"hi":350,"k":"shop-manual/eng-17.htm"},{"id":"break-in-bleed-brakes-and","ph":"p10","sys":"plan","tag":"check","title":"Break-in, bleed brakes and clutch, check for leaks","hrs":4,"lo":0,"hi":60,"k":"shop-manual/brake-01.htm"},{"id":"tune-base-map-idle-datalog","ph":"p10","sys":"plan","tag":"check","title":"Tune: base map, idle, datalog","hrs":6,"lo":300,"hi":1200,"e":["ls","k07"],"u":true},{"id":"alignment","ph":"p10","sys":"plan","tag":"check","title":"Alignment","hrs":2,"lo":120,"hi":250,"k":"shop-manual/susp-15.htm"},{"id":"emissions-or-referee-inspection-and","ph":"p10","sys":"plan","tag":"check","title":"Emissions or referee inspection and registration update","hrs":3,"lo":50,"hi":300,"e":["ls","k07"],"u":true},{"id":"shakedown-100-easy-miles-then","ph":"p10","sys":"plan","tag":"check","title":"Shakedown: 100 easy miles, then re-torque and recheck","hrs":4,"lo":0,"hi":0}]};
@@ -1824,7 +2245,7 @@ document.addEventListener("keydown",e=>{
 });
 let qt; $("#q").addEventListener("input",()=>{ clearTimeout(qt); qt=setTimeout(()=>{ current=null; backStack.length=0; render(); window.scrollTo({top:0}); },150) });
 $("#qclear").onclick=()=>{ $("#q").value=""; render(); $("#q").focus(); };
-window.addEventListener("hashchange",()=>{ S.ui.tab=currentTab(); lsSet("ui",S.ui); current=null; backStack.length=0; $("#q").value=""; render(); window.scrollTo({top:0}); });
+window.addEventListener("hashchange",()=>{ if(lbHash()) return; S.ui.tab=currentTab(); lsSet("ui",S.ui); current=null; backStack.length=0; $("#q").value=""; render(); window.scrollTo({top:0}); });
 document.querySelectorAll("nav.tabs a").forEach(a=>a.addEventListener("click",()=>{ if(location.hash==="#"+a.dataset.tab){ current=null; backStack.length=0; $("#q").value=""; render(); window.scrollTo(0,0); } }));
 
 /* ---------- Boot ---------- */
@@ -1839,6 +2260,7 @@ Promise.all([
   $("#q").placeholder="Search "+Object.keys(PAGES).length+" pages, codes, notes";
   render();
   if(IS_TV){ const c=document.querySelector(".chip,[data-open]"); if(c) c.focus(); }
+  lbHash();
 }).catch(()=>{ $("#main").innerHTML='<div class="empty"><strong>The manual didn\'t load</strong>Check your connection and reload. Once the app is installed, it works offline.</div>'; });
 initSync();
 applyScale();

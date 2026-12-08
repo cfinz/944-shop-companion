@@ -543,3 +543,68 @@ mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px
 .rpcount b{font-size:11.5px;color:#5b9bf0}
 .rpphase.now{border-color:var(--accent)}
 .rpphase > .rows{border-top:1px solid var(--line)}
+
+/* ---------- Labels and bags (from Wrench) ---------- */
+.lbm .card{gap:12px}
+.lbm .card > *{flex:none}
+.lbtop{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.lbtitle{font-family:var(--f-display);text-transform:uppercase;letter-spacing:.06em;font-weight:700;font-size:18px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+.fld input,.lbm select{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:16px;padding:0 12px;width:100%;box-sizing:border-box}
+.lbpair{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.seg button{border:0;border-radius:9px;background:none;padding:10px 6px;font-family:var(--f-display);font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:15px;color:var(--muted);cursor:pointer;display:flex;justify-content:center;align-items:center;text-align:center;line-height:1.15}
+.seg.slider{position:relative;gap:0;padding:4px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);box-shadow:inset 0 2px 4px rgba(0,0,0,.25)}
+.seg.slider::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / var(--n));transform:translateX(calc(100% * var(--i)));border-radius:999px;background:var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .28s cubic-bezier(.3,1.2,.5,1)}
+.seg.slider button{position:relative;z-index:1;border-radius:999px;min-height:48px;transition:color .2s}
+.seg.slider button[aria-selected="true"]{color:var(--accent-ink)}
+@media (max-width:420px){.seg button{font-size:13.5px;letter-spacing:.02em;padding:10px 3px}}
+@media (prefers-reduced-motion:reduce){.seg.slider::before{transition:none}}
+.lbq .row{gap:10px;padding:8px 6px 8px 12px}
+.lbcode{font-family:var(--f-mono);font-weight:800;font-size:15px;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:4px 8px;flex:none;white-space:nowrap}
+.lbt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.lbt b,.lbt .fine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbprev{display:flex;flex-direction:column;gap:8px;align-items:flex-start;overflow-x:auto;padding-bottom:4px}
+.lbimg{max-width:none;width:auto;flex:none;border-radius:4px;box-shadow:0 0 0 1px var(--line)}
+.lbcodes{display:flex;flex-wrap:wrap;gap:8px}
+.lbcodes span{font-family:var(--f-mono);font-weight:800;font-size:22px;border:2px solid var(--fg);border-radius:8px;padding:6px 10px}
+[data-lbjob] svg,[data-lbopen] svg,[data-bagx] svg,[data-lb] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+#doc .lbtag{float:right;width:38px;height:38px;margin:-6px -4px 0 6px}
+#doc .lbtag svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.garage-mode #doc .lbtag{width:48px;height:48px}
+#doc li.step.lbhit{outline:3px solid var(--accent);outline-offset:4px;border-radius:8px}
+.lbhitp .lbgo{display:flex;align-items:center;gap:12px;width:100%;padding:12px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.lbhitp .lbgo>span:nth-child(2){flex:1;display:flex;flex-direction:column}
+.lbhitp .go{color:var(--accent);font-weight:700}
+#lbprint{display:none}
+.btn.danger{color:#e5484d;border-color:#e5484d}
+.linkbtn{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+/* bags */
+.bagchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.bagchip{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--f-mono)}
+.bagchip.use{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.bagchip.on{opacity:.65}
+.bagleft.warn{border-color:var(--warn)}
+#bagLeft{margin-top:12px}
+.row .main.bagrow{flex-direction:row;justify-content:flex-start;align-items:center;gap:10px}
+.bagorder{margin:0;padding:0;list-style:none}
+.bagorder .main{flex-direction:row;align-items:center;gap:10px;justify-content:flex-start}
+.bagorder .n{width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.bagorder .t{flex:1}.bagorder .cpg{font-size:12.5px;color:var(--muted)}
+#doc .stepx{clear:right;margin-top:6px}
+/* bag tags in steps: mini card (Corey picked C in Wrench) */
+.bagchips.bs-c{display:flex;flex-direction:column;gap:6px;margin-top:0}
+.bagchips.bs-c .bagchip{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:28px auto 1fr auto;column-gap:10px;align-items:center;padding:8px 12px 8px 8px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:13px;line-height:1.2;color:var(--fg)}
+.bagchips.bs-c .bagchip::before{content:"";grid-row:1/3;width:28px;height:28px;border-radius:8px;background:var(--line) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'%3E%3Cpath d='M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z'/%3E%3Ccircle cx='7.5' cy='7.5' r='1.5'/%3E%3C/svg%3E") center/16px no-repeat}
+.bagchips.bs-c .bagchip.use::before{background-color:var(--accent)}
+.bagchips.bs-c .bagchip.on::before{background-color:var(--ok)}
+.bagchips.bs-c .bagchip::after{content:"›";grid-column:4;grid-row:1/3;align-self:center;color:var(--muted);font-size:20px;line-height:1}
+.bagchips.bs-c .bk{grid-column:2;grid-row:1;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;font-family:var(--f-body)}
+.bagchips.bs-c .use .bk{color:var(--accent)}
+.bagchips.bs-c .bc{grid-column:2;grid-row:2;font-family:var(--f-mono);font-weight:800;font-size:15px;letter-spacing:.02em}
+.bagchips.bs-c .bw{grid-column:3;grid-row:1/3;align-self:center;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bagchips.bs-c .bagchip.on{opacity:1}
+.jstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.jstats div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;display:flex;flex-direction:column}
+.jstats b{font-family:var(--f-display);font-size:24px;color:var(--accent);line-height:1.1}
+.jstats span{font-size:12px;color:var(--muted)}
